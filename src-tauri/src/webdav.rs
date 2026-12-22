@@ -27,31 +27,18 @@ pub struct WebDavClient {
     http: Client,
 }
 
-fn sanitize_body(text: &str) -> String {
-    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.chars().count() > 220 {
-        format!("{}…", collapsed.chars().take(220).collect::<String>())
-    } else {
-        collapsed
-    }
-}
-
 fn response_error(method: &str, url: &Url, response: Response) -> AppError {
     let status = response.status();
-    let body = sanitize_body(&response.text().unwrap_or_default());
     let code = if status.as_u16() == 401 || status.as_u16() == 403 {
         "webdav_auth_failed"
     } else {
         "webdav_error"
     };
-    let detail = if body.is_empty() {
-        String::new()
-    } else {
-        format!("：{body}")
-    };
     AppError::new(
         code,
-        format!("WebDAV {method} {url} 返回 HTTP {status}{detail}"),
+        format!(
+            "WebDAV {method} {url} 返回 HTTP {status}（为保护隐私，不记录服务器响应正文）"
+        ),
     )
 }
 

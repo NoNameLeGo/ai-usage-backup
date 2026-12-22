@@ -302,6 +302,19 @@ pub fn run_backup(
     let mut built = match build_result {
         Ok(built) => built,
         Err(error) => {
+            let mut failed_state = state.clone();
+            let mut state_changed = false;
+            for target in &targets {
+                state_changed |= failed_state.targets.remove(&target.id()).is_some();
+            }
+            if state_changed {
+                if let Err(state_error) = save_state(paths, &failed_state) {
+                    logger.error(
+                        "state_invalidation_failed",
+                        &format!("run_id={run_id} error={}", state_error.message),
+                    );
+                }
+            }
             let finished_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
             let duration_ms = started_at.elapsed().as_millis() as u64;
             let mut entry = base_history(
@@ -439,9 +452,8 @@ pub fn run_backup(
         }
     }
 
+    let mut new_state = state.clone();
     if built.quality_complete {
-        let mut new_state = state.clone();
-        let mut changed = false;
         for outcome in &outcomes {
             if outcome.status == TargetStatus::Success {
                 new_state.targets.insert(
@@ -453,18 +465,24 @@ pub fn run_backup(
                         recorded_at: utc_now_rfc3339(),
                     },
                 );
-                changed = true;
             }
         }
-        if changed {
-            if let Err(error) = save_state(paths, &new_state) {
-                warnings.push(format!(
-                    "快照已写入，但无法保存下次跳过的状态：{}",
-                    error.message
-                ));
-                if status == HistoryStatus::Success {
-                    status = HistoryStatus::PartialSuccess;
-                }
+    }
+    // A failed or partial run must invalidate the previous "can skip" state for
+    // every enabled target: only a fully successful last run may authorize a skip.
+    if status != HistoryStatus::Success {
+        for target in &targets {
+            new_state.targets.remove(&target.id());
+        }
+    }
+    if new_state != state {
+        if let Err(error) = save_state(paths, &new_state) {
+            warnings.push(format!(
+                "无法保存下次跳过的状态：{}",
+                error.message
+            ));
+            if status == HistoryStatus::Success {
+                status = HistoryStatus::PartialSuccess;
             }
         }
     }
@@ -698,7 +716,8 @@ mod tests {
         let dir = PathBuf::from(&settings.backup_dir);
         let count_after_partial = retention::list_owned_archives(&dir, "test-pc").unwrap().len();
         let state_after_partial = load_state(&paths).unwrap();
-        assert_eq!(state_after_partial.targets, state_after_success.targets);
+        assert_ne!(state_after_partial.targets, state_after_success.targets);
+        assert!(state_after_partial.targets.is_empty());
         let third = run(&paths, &env, &settings, Trigger::Scheduled, false).unwrap();
         assert_eq!(third.status, HistoryStatus::PartialSuccess);
         assert_eq!(third.file_name != second.file_name, true);
@@ -713,6 +732,24 @@ mod tests {
         let error = run(&paths, &env, &settings, Trigger::Manual, true).unwrap_err();
         assert_eq!(error.code, "already_running");
         assert!(load_history(&paths).unwrap().entries.is_empty());
+    }
+
+    #[test]
+    fn failed_run_invalidates_previous_success_state() {
+        let temp = tempfile::tempdir().unwrap();
+        let (env, settings, paths) = prepare(temp.path());
+        let first = run(&paths, &env, &settings, Trigger::Scheduled, false).unwrap();
+        assert_eq!(first.status, HistoryStatus::Success);
+        assert!(!load_state(&paths).unwrap().targets.is_empty());
+        // Remove all eligible files so the forced manual build fails with no_files.
+        let pi = env.user_profile.join(".pi/agent/sessions/project/chat.jsonl");
+        let tm_dir = env.app_data.join("Token Monitor");
+        fs::remove_file(&pi).unwrap();
+        fs::remove_file(tm_dir.join("daily-history-calendars.json")).unwrap();
+        fs::remove_file(tm_dir.join("session-usage-archive.sqlite")).unwrap();
+        let failed = run(&paths, &env, &settings, Trigger::Manual, true).unwrap();
+        assert_eq!(failed.status, HistoryStatus::Failed);
+        assert!(load_state(&paths).unwrap().targets.is_empty());
     }
 
     #[test]

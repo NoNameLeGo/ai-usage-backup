@@ -8,13 +8,24 @@ pub const DEFAULT_MAX_TOTAL_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 pub const DEFAULT_WEBDAV_URL: &str = "https://dav.jianguoyun.com/dav/";
 pub const DEFAULT_REMOTE_DIR: &str = "ai-usage-backup";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SourceSelection {
     pub token_monitor: bool,
     pub pi: bool,
     pub dsh: bool,
     pub pi_default: bool,
+}
+
+impl Default for SourceSelection {
+    fn default() -> Self {
+        Self {
+            token_monitor: true,
+            pi: false,
+            dsh: false,
+            pi_default: false,
+        }
+    }
 }
 
 impl SourceSelection {
@@ -24,15 +35,6 @@ impl SourceSelection {
 
     pub fn any(&self) -> bool {
         self.token_monitor || self.any_raw()
-    }
-}
-
-fn default_source_selection() -> SourceSelection {
-    SourceSelection {
-        token_monitor: true,
-        pi: false,
-        dsh: false,
-        pi_default: false,
     }
 }
 
@@ -141,7 +143,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             version: 1,
-            sources: default_source_selection(),
+            sources: SourceSelection::default(),
             backup_dir: String::new(),
             retention: RetentionPolicy::default(),
             schedule: ScheduleSettings::default(),

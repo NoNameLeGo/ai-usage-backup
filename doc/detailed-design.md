@@ -175,7 +175,7 @@ interface TargetOutcome {
 - SQLite 主库额外纳入同目录 `-wal`、`-shm` 的大小/mtime（sidecars），避免 WAL 写入漏检；sidecar 不进入 ZIP。
 - `fingerprintOk` 还要求扫描无元数据/读取错误。只有 `fingerprintOk=true` 才写目标状态或允许跳过。
 - 定时跳过条件：`force=false` 且存在指纹且所有启用目标都有同一指纹、`fileName`，且 `target.has_snapshot(fileName, sizeBytes)=true`（本地存在且大小一致；WebDAV HEAD 200 且长度一致）。否则生成新快照。手动 `force=true` 从不跳过。
-- 上次部分成功时只记录已成功目标的指纹；只要有一个目标没有匹配状态，就不跳过。下次定时会重试。
+- 只有**最近一次实际备份运行完整成功**才保留可跳过状态：一次运行最终为 `failed` 或 `partial_success` 时，必须移除所有当前启用目标的旧跳过状态（即使其中某个目标本次成功）；下一次定时就会重新尝试。只有完整成功且扫描质量完整时，才为所有成功目标记录同一指纹/文件。`skipped` 不改变状态。
 
 ### 2.6 其他 IPC DTO
 
@@ -321,7 +321,7 @@ while totalCount > maxCount 或 (maxTotalBytes 存在且 totalBytes > maxTotalBy
 4. 定时且 `!force`：若 `fingerprintOk` 且所有目标满足跳过条件，则写一条 `skipped` 历史（不新增 ZIP、不更新状态）并返回。
 5. 创建 `workRoot`（本地目标启用 → 本地备份目录；否则 `dataDir/work`）；生成文件名并构建快照。
 6. 发布目标（顺序本地→WebDAV）：每个目标单独捕获 `TargetOutcome`。本地成功立即清理本地旧包；WebDAV 成功上传/回读后才清理远程旧包。一个目标失败不阻止后续独立目标（本地发布失败则快照未落地，不再上传 WebDAV）。
-7. 若快照 `qualityComplete=true`：对每个 `status="success"` 的目标写状态 `{fingerprint,fileName,sizeBytes,recordedAt}`。部分成功不写失败目标。
+7. 若快照 `qualityComplete=true`：对每个 `status="success"` 的目标写状态 `{fingerprint,fileName,sizeBytes,recordedAt}`。若本次最终不是完整成功（失败或部分成功），清除所有当前启用目标的跳过状态，确保下一次定时重新尝试。
 8. 汇总状态：`failed`（快照失败或无目标成功）、`partial_success`（快照质量不完整或任一目标非 success）、`success`；写历史、日志、清理暂存与 `.part`。
 
 ### 7.2 `BackupTarget`
@@ -332,7 +332,7 @@ pub trait BackupTarget: Send + Sync {
     fn label(&self) -> String;
     fn kind(&self) -> TargetKind;
     fn has_snapshot(&self, file_name: &str, expected_size: u64) -> bool;
-    fn publish(&self, built: &BuiltSnapshot, policy: &RetentionPolicy) -> TargetOutcome;
+    fn publish(&self, built: &mut BuiltSnapshot, policy: &RetentionPolicy) -> TargetOutcome;
 }
 ```
 
@@ -499,4 +499,3 @@ pub trait SecretStore {
 3. 本机只运行前端工具；Rust 以 Actions 为准。每次 CI 失败读取日志修复，不跳过测试。
 4. 下载 CI 产物到本机独立临时目录，仅用合成来源做 GUI 冒烟；不触碰真实 `.pi`/`.dsh`/Token Monitor 数据。
 5. 未实际验证的项目（真实坚果云、真实 macOS、签名）在最终报告中明确列为未验证/路线图。
-
