@@ -227,6 +227,9 @@ impl WebDavClient {
         )?;
         let status = response.status().as_u16();
         if status == 405 || status == 501 {
+            // Consume the small error body so the HTTP client can release the
+            // connection cleanly before the fallback cleanup request.
+            let _ = response.text();
             return Err(AppError::new(
                 "webdav_move_unsupported",
                 "服务器不支持 MOVE",
@@ -240,6 +243,23 @@ impl WebDavClient {
         let response = self.send(Method::DELETE, url, &[], None)?;
         check_status("DELETE", url, response, &[200, 202, 204, 404])?;
         Ok(())
+    }
+
+    /// Best-effort remote cleanup with a couple of short retries. Some WebDAV
+    /// gateways briefly reject a request immediately after an unsupported MOVE;
+    /// never ignore the final failure because that would leave a `.part` file.
+    fn cleanup_remote(&self, url: &Url) -> AppResult<()> {
+        let mut last_error = None;
+        for delay_ms in [0_u64, 80, 200] {
+            if delay_ms > 0 {
+                std::thread::sleep(Duration::from_millis(delay_ms));
+            }
+            match self.delete_url(url) {
+                Ok(()) => return Ok(()),
+                Err(error) => last_error = Some(error),
+            }
+        }
+        Err(last_error.unwrap_or_else(|| AppError::new("webdav_error", "无法清理远程临时文件")))
     }
 
     fn verify_remote(
@@ -308,25 +328,33 @@ impl WebDavClient {
         let temp_name = format!("ai-usage-backup-upload-{}.part", uuid::Uuid::new_v4().simple());
         let temp_url = self.file_url(&temp_name)?;
         if let Err(error) = self.put_file(&temp_url, local_path, "application/zip") {
-            let _ = self.delete_url(&temp_url);
+            let _ = self.cleanup_remote(&temp_url);
             return Err(error);
         }
         match self.move_file(&temp_url, &final_url) {
             Ok(()) => {}
             Err(error) if error.code == "webdav_move_unsupported" => {
-                let _ = self.delete_url(&temp_url);
+                self.cleanup_remote(&temp_url).map_err(|cleanup| {
+                    AppError::new(
+                        "webdav_error",
+                        format!(
+                            "服务器不支持 MOVE，且无法清理远程临时文件；本次未直接上传最终文件：{}",
+                            cleanup.message
+                        ),
+                    )
+                })?;
                 if let Err(error) = self.put_file(&final_url, local_path, "application/zip") {
-                    let _ = self.delete_url(&final_url);
+                    let _ = self.cleanup_remote(&final_url);
                     return Err(error);
                 }
             }
             Err(error) => {
-                let _ = self.delete_url(&temp_url);
+                let _ = self.cleanup_remote(&temp_url);
                 return Err(error);
             }
         }
         if let Err(error) = self.verify_remote(&final_url, expected_sha256, expected_size) {
-            let _ = self.delete_url(&final_url);
+            let _ = self.cleanup_remote(&final_url);
             return Err(error);
         }
         Ok(())
@@ -553,7 +581,7 @@ pub fn test_connection(
         if body.as_bytes() != probe_bytes.as_slice() {
             return Err(AppError::new("webdav_error", "连接测试探针回读内容不一致"));
         }
-        client.delete_url(&probe_url)?;
+        client.cleanup_remote(&probe_url)?;
         Ok(())
     })();
     match outcome {
@@ -564,7 +592,7 @@ pub fn test_connection(
             elapsed_ms: started.elapsed().as_millis() as u64,
         },
         Err(error) => {
-            let _ = client.delete_url(&probe_url);
+            let _ = client.cleanup_remote(&probe_url);
             WebDavTestReport {
                 ok: false,
                 message: error.message,
