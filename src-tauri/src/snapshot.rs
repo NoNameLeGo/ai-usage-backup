@@ -4,7 +4,7 @@ use crate::models::{
     APP_FORMAT, FORMAT_VERSION,
 };
 use crate::paths::{utc_rfc3339, EnvSnapshot};
-use crate::sources::{ScannedFile, SourceKind, SourceScan};
+use crate::sources::{SourceKind, SourceScan};
 use crate::verify::verify_snapshot;
 use chrono::{DateTime, Local, SecondsFormat, Utc};
 use rusqlite::backup::Backup;
@@ -150,7 +150,7 @@ fn copy_regular_file(source: &Path, destination: &Path) -> Result<CopiedFile, St
     })
 }
 
-pub fn snapshot_sqlite_file(source: &Path, destination: &Path) -> Result<CopiedFile, String> {
+fn snapshot_sqlite_file(source: &Path, destination: &Path) -> Result<CopiedFile, String> {
     let source_meta = fs::metadata(source).map_err(|e| format!("无法读取 SQLite 元数据：{e}"))?;
     let mtime = source_meta.modified().unwrap_or(UNIX_EPOCH);
     let source_conn = Connection::open_with_flags(
@@ -561,7 +561,7 @@ pub fn has_raw_sources(selection: &SourceSelection) -> bool {
 mod tests {
     use super::*;
     use crate::models::{RetentionPolicy, ScheduleSettings, WebDavSettings};
-    use crate::sources::{scan_selected, SourceKind};
+    use crate::sources::scan_selected;
     use crate::verify::{extract_snapshot, verify_snapshot};
     use crate::models::ExtractRequest;
     use chrono::TimeZone;

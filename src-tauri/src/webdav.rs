@@ -4,7 +4,7 @@ use crate::retention::{parse_owned_archive_name, OwnedArchive, RetentionOutcome}
 use crate::store::{normalize_remote_dir, validate_webdav_url};
 use percent_encoding::percent_decode_str;
 use reqwest::blocking::{Body, Client, Response};
-use reqwest::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use reqwest::header::CONTENT_LENGTH;
 use reqwest::Method;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -529,9 +529,8 @@ pub fn test_connection(
             };
         }
     };
-    let mut created = false;
-    match client.ensure_collection() {
-        Ok(value) => created = value,
+    let created = match client.ensure_collection() {
+        Ok(value) => value,
         Err(error) => {
             return WebDavTestReport {
                 ok: false,
@@ -540,7 +539,7 @@ pub fn test_connection(
                 elapsed_ms: started.elapsed().as_millis() as u64,
             };
         }
-    }
+    };
     let probe_name = format!(
         "ai-usage-backup-connection-probe-{}.txt",
         uuid::Uuid::new_v4().simple()
@@ -586,5 +585,415 @@ pub fn test_connection(
                 elapsed_ms: started.elapsed().as_millis() as u64,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{RetentionPolicy, WebDavSettings};
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine as _;
+    use std::collections::{HashMap, HashSet};
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::thread::{self, JoinHandle};
+    use std::time::Duration;
+
+    #[derive(Default)]
+    struct MockData {
+        files: HashMap<String, Vec<u8>>,
+        dirs: HashSet<String>,
+        reject_auth: bool,
+        fail_put: bool,
+        move_status: Option<u16>,
+    }
+
+    struct MockServer {
+        base: String,
+        state: Arc<Mutex<MockData>>,
+        stop: Arc<AtomicBool>,
+        handle: Option<JoinHandle<()>>,
+    }
+
+    impl MockServer {
+        fn start() -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let addr = listener.local_addr().unwrap();
+            let state = Arc::new(Mutex::new(MockData::default()));
+            let stop = Arc::new(AtomicBool::new(false));
+            let thread_state = state.clone();
+            let thread_stop = stop.clone();
+            let handle = thread::spawn(move || {
+                while !thread_stop.load(Ordering::SeqCst) {
+                    match listener.accept() {
+                        Ok((stream, _)) => {
+                            let _ = handle_connection(stream, &thread_state);
+                        }
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+            Self {
+                base: format!("http://{addr}/dav/"),
+                state,
+                stop,
+                handle: Some(handle),
+            }
+        }
+
+        fn settings(&self) -> WebDavSettings {
+            WebDavSettings {
+                enabled: true,
+                url: self.base.clone(),
+                username: "user@example.com".to_string(),
+                remote_dir: "ai-usage-backup".to_string(),
+                allow_raw_upload: false,
+            }
+        }
+    }
+
+    impl Drop for MockServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+
+    fn reason(status: u16) -> &'static str {
+        match status {
+            200 => "OK",
+            201 => "Created",
+            204 => "No Content",
+            207 => "Multi-Status",
+            401 => "Unauthorized",
+            404 => "Not Found",
+            405 => "Method Not Allowed",
+            412 => "Precondition Failed",
+            500 => "Internal Server Error",
+            _ => "Status",
+        }
+    }
+
+    fn respond(stream: &mut TcpStream, status: u16, body: &[u8], extra: &[(&str, String)]) {
+        let mut head = format!(
+            "HTTP/1.1 {status} {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+            reason(status),
+            body.len()
+        );
+        for (name, value) in extra {
+            head.push_str(&format!("{name}: {value}\r\n"));
+        }
+        head.push_str("\r\n");
+        let _ = stream.write_all(head.as_bytes());
+        if !body.is_empty() {
+            let _ = stream.write_all(body);
+        }
+        let _ = stream.flush();
+    }
+
+    fn xml_escape(value: &str) -> String {
+        value
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    }
+
+    fn decode_path(raw: &str) -> String {
+        let without_query = raw.split('?').next().unwrap_or(raw);
+        percent_decode_str(without_query)
+            .decode_utf8_lossy()
+            .trim_end_matches('/')
+            .to_string()
+    }
+
+    fn handle_connection(mut stream: TcpStream, state: &Arc<Mutex<MockData>>) -> std::io::Result<()> {
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let mut buffer = Vec::new();
+        let mut chunk = [0_u8; 8192];
+        let header_end;
+        loop {
+            let count = stream.read(&mut chunk)?;
+            if count == 0 {
+                return Ok(());
+            }
+            buffer.extend_from_slice(&chunk[..count]);
+            if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                header_end = position + 4;
+                break;
+            }
+            if buffer.len() > 1024 * 1024 {
+                return Ok(());
+            }
+        }
+        let header_text = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+        let mut lines = header_text.split("\r\n");
+        let request_line = lines.next().unwrap_or("");
+        let mut parts = request_line.split_whitespace();
+        let method = parts.next().unwrap_or("").to_string();
+        let raw_path = parts.next().unwrap_or("/").to_string();
+        let mut headers = HashMap::new();
+        for line in lines {
+            if let Some((name, value)) = line.split_once(':') {
+                headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
+            }
+        }
+        let length: usize = headers
+            .get("content-length")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        while buffer.len() < header_end + length {
+            let count = stream.read(&mut chunk)?;
+            if count == 0 {
+                break;
+            }
+            buffer.extend_from_slice(&chunk[..count]);
+        }
+        let body = buffer[header_end..buffer.len().min(header_end + length)].to_vec();
+        let expected_auth = format!("Basic {}", STANDARD.encode("user@example.com:app-password"));
+        let mut data = state.lock().unwrap();
+        if data.reject_auth || headers.get("authorization").map(String::as_str) != Some(expected_auth.as_str()) {
+            drop(data);
+            respond(
+                &mut stream,
+                401,
+                b"unauthorized",
+                &[("WWW-Authenticate", "Basic realm=\"mock\"".to_string())],
+            );
+            return Ok(());
+        }
+        let path = decode_path(&raw_path);
+        match method.as_str() {
+            "MKCOL" => {
+                let status = if data.dirs.insert(path) { 201 } else { 405 };
+                drop(data);
+                respond(&mut stream, status, b"", &[]);
+            }
+            "PUT" => {
+                if data.fail_put {
+                    drop(data);
+                    respond(&mut stream, 500, b"mock put failure", &[]);
+                } else {
+                    data.files.insert(path, body);
+                    drop(data);
+                    respond(&mut stream, 201, b"", &[]);
+                }
+            }
+            "MOVE" => {
+                if let Some(status) = data.move_status {
+                    drop(data);
+                    respond(&mut stream, status, b"mock move disabled", &[]);
+                    return Ok(());
+                }
+                let destination = headers
+                    .get("destination")
+                    .map(|value| {
+                        Url::parse(value)
+                            .map(|url| decode_path(url.path()))
+                            .unwrap_or_else(|_| decode_path(value))
+                    })
+                    .unwrap_or_default();
+                let overwrite = headers.get("overwrite").map(String::as_str) != Some("F");
+                if data.files.contains_key(&destination) && !overwrite {
+                    drop(data);
+                    respond(&mut stream, 412, b"destination exists", &[]);
+                } else if let Some(bytes) = data.files.remove(&path) {
+                    data.files.insert(destination, bytes);
+                    drop(data);
+                    respond(&mut stream, 201, b"", &[]);
+                } else {
+                    drop(data);
+                    respond(&mut stream, 404, b"not found", &[]);
+                }
+            }
+            "GET" | "HEAD" => {
+                let content = data.files.get(&path).cloned();
+                drop(data);
+                match content {
+                    Some(bytes) => {
+                        let extra = vec![("Content-Type", "application/octet-stream".to_string())];
+                        if method == "HEAD" {
+                            let head = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                                bytes.len()
+                            );
+                            let _ = stream.write_all(head.as_bytes());
+                        } else {
+                            respond(&mut stream, 200, &bytes, &extra);
+                        }
+                    }
+                    None => respond(&mut stream, 404, b"not found", &[]),
+                }
+            }
+            "DELETE" => {
+                let removed = data.files.remove(&path).is_some();
+                drop(data);
+                respond(&mut stream, if removed { 204 } else { 404 }, b"", &[]);
+            }
+            "PROPFIND" => {
+                let mut entries = Vec::new();
+                let parent = path.clone();
+                for (name, bytes) in &data.files {
+                    if name.rsplit_once('/').map(|(dir, _)| dir) == Some(parent.as_str()) {
+                        entries.push((name.clone(), bytes.len()));
+                    }
+                }
+                let mut xml = String::from(
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">",
+                );
+                xml.push_str(&format!(
+                    "<D:response><D:href>{}/</D:href><D:propstat><D:prop><D:getcontentlength>0</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
+                    xml_escape(&parent)
+                ));
+                for (name, size) in entries {
+                    xml.push_str(&format!(
+                        "<D:response><D:href>{}</D:href><D:propstat><D:prop><D:getcontentlength>{size}</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
+                        xml_escape(&name)
+                    ));
+                }
+                xml.push_str("</D:multistatus>");
+                drop(data);
+                respond(
+                    &mut stream,
+                    207,
+                    xml.as_bytes(),
+                    &[("Content-Type", "application/xml; charset=utf-8".to_string())],
+                );
+            }
+            _ => {
+                drop(data);
+                respond(&mut stream, 405, b"method not allowed", &[]);
+            }
+        }
+        Ok(())
+    }
+
+    fn temp_archive(dir: &std::path::Path, content: &[u8]) -> (std::path::PathBuf, String, u64) {
+        let path = dir.join("local.zip");
+        std::fs::write(&path, content).unwrap();
+        (
+            path,
+            hex::encode(Sha256::digest(content)),
+            content.len() as u64,
+        )
+    }
+
+    #[test]
+    fn production_rejects_http_even_for_loopback() {
+        let server = MockServer::start();
+        let settings = server.settings();
+        let error = WebDavClient::new(&settings, "app-password", false).err().unwrap();
+        assert_eq!(error.code, "invalid_settings");
+        assert!(WebDavClient::new(&settings, "app-password", true).is_ok());
+    }
+
+    #[test]
+    fn mock_upload_move_verify_retention_and_probe_cleanup() {
+        let server = MockServer::start();
+        let temp = tempfile::tempdir().unwrap();
+        let (local, sha, size) = temp_archive(temp.path(), b"dummy zip bytes");
+        let client = WebDavClient::new(&server.settings(), "app-password", true).unwrap();
+        assert!(client.ensure_collection().unwrap());
+        let name = "ai-usage-backup-test-pc-20261222-120000.zip";
+        client.upload_file(&local, name, &sha, size).unwrap();
+        assert!(client.has_snapshot(name, size));
+        {
+            let data = server.state.lock().unwrap();
+            assert!(data.files.contains_key("/dav/ai-usage-backup/ai-usage-backup-test-pc-20261222-120000.zip"));
+            assert!(!data.files.keys().any(|key| key.ends_with(".part")));
+            assert!(data.files.contains_key("/dav/ai-usage-backup/ai-usage-backup-test-pc-20261222-120000.zip"));
+        }
+        // Seed old own archives plus unrelated/other-device files.
+        {
+            let mut data = server.state.lock().unwrap();
+            data.files.insert("/dav/ai-usage-backup/ai-usage-backup-test-pc-20261222-100000.zip".to_string(), vec![0; 30]);
+            data.files.insert("/dav/ai-usage-backup/ai-usage-backup-test-pc-20261222-110000.zip".to_string(), vec![0; 30]);
+            data.files.insert("/dav/ai-usage-backup/ai-usage-backup-other-pc-20261222-090000.zip".to_string(), vec![0; 10]);
+            data.files.insert("/dav/ai-usage-backup/notes.txt".to_string(), b"keep".to_vec());
+        }
+        let policy = RetentionPolicy { max_count: Some(2), max_total_bytes: None };
+        let outcome = remote_retention(&client, "test-pc", &policy, Some(name)).unwrap();
+        assert_eq!(outcome.deleted.len(), 1);
+        assert_eq!(outcome.deleted[0].name, "ai-usage-backup-test-pc-20261222-100000.zip");
+        assert_eq!(outcome.remaining_count, 2);
+        let data = server.state.lock().unwrap();
+        assert!(data.files.contains_key("/dav/ai-usage-backup/ai-usage-backup-test-pc-20261222-120000.zip"));
+        assert!(data.files.contains_key("/dav/ai-usage-backup/ai-usage-backup-other-pc-20261222-090000.zip"));
+        assert!(data.files.contains_key("/dav/ai-usage-backup/notes.txt"));
+        drop(data);
+
+        let report = test_connection(&server.settings(), "app-password", true);
+        assert!(report.ok, "{}", report.message);
+        let data = server.state.lock().unwrap();
+        assert!(!data.files.keys().any(|key| key.contains("connection-probe")));
+    }
+
+    #[test]
+    fn move_unsupported_falls_back_to_direct_put() {
+        let server = MockServer::start();
+        server.state.lock().unwrap().move_status = Some(405);
+        let temp = tempfile::tempdir().unwrap();
+        let (local, sha, size) = temp_archive(temp.path(), b"fallback bytes");
+        let client = WebDavClient::new(&server.settings(), "app-password", true).unwrap();
+        let name = "ai-usage-backup-test-pc-20261222-120001.zip";
+        client.upload_file(&local, name, &sha, size).unwrap();
+        let data = server.state.lock().unwrap();
+        assert!(data.files.contains_key("/dav/ai-usage-backup/ai-usage-backup-test-pc-20261222-120001.zip"));
+        assert!(!data.files.keys().any(|key| key.ends_with(".part")));
+    }
+
+    #[test]
+    fn auth_failure_is_actionable_and_never_echoes_password() {
+        let server = MockServer::start();
+        let temp = tempfile::tempdir().unwrap();
+        let (local, sha, size) = temp_archive(temp.path(), b"secret body");
+        let mut settings = server.settings();
+        settings.username = "wrong-user".to_string();
+        let client = WebDavClient::new(&settings, "super-secret-password", true).unwrap();
+        let error = client
+            .upload_file(&local, "ai-usage-backup-test-pc-20261222-120002.zip", &sha, size)
+            .unwrap_err();
+        assert_eq!(error.code, "webdav_auth_failed");
+        assert!(!error.message.contains("super-secret-password"));
+        assert!(!error.message.contains("dummy zip"));
+    }
+
+    #[test]
+    fn failed_upload_leaves_remote_archives_untouched() {
+        let server = MockServer::start();
+        let temp = tempfile::tempdir().unwrap();
+        let (local, sha, size) = temp_archive(temp.path(), b"new bytes");
+        let old = "/dav/ai-usage-backup/ai-usage-backup-test-pc-20261222-100000.zip";
+        server.state.lock().unwrap().files.insert(old.to_string(), b"old".to_vec());
+        server.state.lock().unwrap().fail_put = true;
+        let client = WebDavClient::new(&server.settings(), "app-password", true).unwrap();
+        let error = client
+            .upload_file(&local, "ai-usage-backup-test-pc-20261222-120003.zip", &sha, size)
+            .unwrap_err();
+        assert_eq!(error.code, "webdav_error");
+        let data = server.state.lock().unwrap();
+        assert!(data.files.contains_key(old));
+        assert!(!data.files.keys().any(|key| key.ends_with(".part")));
+    }
+
+    #[test]
+    fn wrong_remote_hash_is_detected_and_removed() {
+        let server = MockServer::start();
+        let temp = tempfile::tempdir().unwrap();
+        let (local, _sha, size) = temp_archive(temp.path(), b"bytes");
+        let client = WebDavClient::new(&server.settings(), "app-password", true).unwrap();
+        let name = "ai-usage-backup-test-pc-20261222-120004.zip";
+        let error = client.upload_file(&local, name, &"0".repeat(64), size).unwrap_err();
+        assert_eq!(error.code, "webdav_verify_failed");
+        let data = server.state.lock().unwrap();
+        assert!(!data.files.keys().any(|key| key.ends_with(name)));
     }
 }

@@ -439,7 +439,6 @@ pub fn run_backup(
         }
     }
 
-    let mut state_warning: Option<String> = None;
     if built.quality_complete {
         let mut new_state = state.clone();
         let mut changed = false;
@@ -459,8 +458,10 @@ pub fn run_backup(
         }
         if changed {
             if let Err(error) = save_state(paths, &new_state) {
-                state_warning = Some(format!("快照已写入，但无法保存下次跳过的状态：{}", error.message));
-                warnings.push(state_warning.clone().unwrap());
+                warnings.push(format!(
+                    "快照已写入，但无法保存下次跳过的状态：{}",
+                    error.message
+                ));
                 if status == HistoryStatus::Success {
                     status = HistoryStatus::PartialSuccess;
                 }

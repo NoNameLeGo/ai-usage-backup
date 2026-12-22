@@ -671,7 +671,6 @@ fn cleanup_created(files: &[PathBuf], dirs: &[PathBuf]) {
 mod tests {
     use super::*;
     use crate::models::{ManifestFile, ManifestSource, ManifestSkipped, Trigger};
-    use chrono::{TimeZone, Utc};
     use std::io::Cursor;
     use zip::write::SimpleFileOptions;
     use zip::{CompressionMethod, ZipWriter};

@@ -27,10 +27,6 @@ impl SourceSelection {
     }
 }
 
-fn default_true() -> bool {
-    true
-}
-
 fn default_source_selection() -> SourceSelection {
     SourceSelection {
         token_monitor: true,

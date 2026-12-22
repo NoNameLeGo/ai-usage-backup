@@ -9,7 +9,6 @@ use fs2::FileExt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 pub const MAX_HISTORY_ENTRIES: usize = 500;
 pub const LOG_ROTATE_BYTES: u64 = 2 * 1024 * 1024;
@@ -234,6 +233,7 @@ pub fn remove_schedule_meta(paths: &AppPaths) -> AppResult<()> {
     }
 }
 
+#[derive(Debug)]
 pub struct RunLock {
     file: File,
 }
