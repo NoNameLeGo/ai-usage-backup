@@ -4,7 +4,7 @@ use crate::models::{
     BackupProgress, DryRunReport, HistoryEntry, HistoryStatus, Settings, SourceSummary,
     StateFile, TargetKind, TargetOutcome, TargetState, TargetStatus, Trigger,
 };
-use crate::paths::{sanitize_device, utc_now_rfc3339, AppPaths, EnvSnapshot};
+use crate::paths::{display_path, sanitize_device, utc_now_rfc3339, AppPaths, EnvSnapshot};
 use crate::retention;
 use crate::snapshot::{build_snapshot, generate_file_name};
 use crate::sources::{
@@ -248,7 +248,9 @@ pub fn run_backup(
             entry.file_name = Some(file_name.clone());
             entry.size_bytes = Some(size_bytes);
             entry.verified = Some(true);
-            entry.archive_path = local_dir.as_ref().map(|dir| dir.join(&file_name).to_string_lossy().to_string());
+            entry.archive_path = local_dir
+                .as_ref()
+                .map(|dir| display_path(&dir.join(&file_name)));
             entry.warnings = vec!["内容未变化，已跳过生成新快照。".to_string()];
             entry.targets = targets
                 .iter()

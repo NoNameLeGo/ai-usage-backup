@@ -16,7 +16,7 @@ Task 01。
 - [ ] 定义 `Settings` 默认值与 serde camelCase、`AppError`、`EnvSnapshot`。
 - [ ] 实现 Token Monitor 精确白名单、Pi 环境变量优先/附加默认根、dsh 环境变量与文件名规则。
 - [ ] 递归扫描只收普通文件，不跟随符号链接；计算大小/mtime/ignored/skipped/portable root。
-- [ ] 实现元数据指纹（含 SQLite WAL/SHM sidecar）与 `fingerprintOk`。
+- [ ] 实现元数据指纹（含 SQLite `-wal` sidecar，忽略随读取变化的 `-shm`）与 `fingerprintOk`。
 - [ ] 添加合成临时目录测试，覆盖全部正反例。
 
 ## Tests And Checks
@@ -28,4 +28,3 @@ cargo test --manifest-path src-tauri/Cargo.toml sources
 - [ ] 诱饵凭据/设置/缓存/符号链接永不进入扫描结果。
 - [ ] 所有路径优先级与 dsh 文件名边界有测试。
 - [ ] 测试不使用真实用户数据。
-

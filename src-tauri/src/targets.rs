@@ -2,6 +2,7 @@ use crate::error::AppResult;
 use crate::models::{
     RetentionPolicy, TargetKind, TargetOutcome, TargetStatus, WebDavSettings,
 };
+use crate::paths::display_path;
 use crate::retention;
 use crate::snapshot::BuiltSnapshot;
 use crate::store::normalize_remote_dir;
@@ -30,7 +31,7 @@ impl LocalTarget {
 
 impl BackupTarget for LocalTarget {
     fn id(&self) -> String {
-        format!("local:{}", self.dir.to_string_lossy())
+        format!("local:{}", display_path(&self.dir))
     }
 
     fn label(&self) -> String {
@@ -50,7 +51,7 @@ impl BackupTarget for LocalTarget {
 
     fn publish(&self, built: &mut BuiltSnapshot, policy: &RetentionPolicy) -> TargetOutcome {
         let final_path = self.dir.join(&built.file_name);
-        let location = final_path.to_string_lossy().to_string();
+        let location = display_path(&final_path);
         if final_path.exists() {
             return TargetOutcome {
                 id: self.id(),
@@ -237,4 +238,3 @@ impl BackupTarget for WebDavTarget {
         }
     }
 }
-

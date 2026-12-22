@@ -151,6 +151,18 @@ pub fn normalize_for_compare(path: &Path) -> String {
     }
 }
 
+/// Render canonical Windows verbatim paths (\\?\C:\...) without the internal prefix.
+pub fn display_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix("\\\\?\\UNC\\") {
+        format!("\\\\{rest}")
+    } else if let Some(rest) = text.strip_prefix("\\\\?\\") {
+        rest.to_string()
+    } else {
+        text.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

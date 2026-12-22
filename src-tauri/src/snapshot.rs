@@ -8,7 +8,7 @@ use crate::sources::{SourceKind, SourceScan};
 use crate::verify::verify_snapshot;
 use chrono::{DateTime, Local, SecondsFormat, Utc};
 use rusqlite::backup::Backup;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File, OpenOptions};
@@ -150,37 +150,107 @@ fn copy_regular_file(source: &Path, destination: &Path) -> Result<CopiedFile, St
     })
 }
 
+fn copy_new_file(source: &Path, destination: &Path) -> Result<(), String> {
+    let input = File::open(source).map_err(|e| format!("无法打开 {}：{e}", source.display()))?;
+    let mut input = BufReader::new(input);
+    let output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)
+        .map_err(|e| format!("无法创建私有 SQLite 副本 {}：{e}", destination.display()))?;
+    let mut output = BufWriter::new(output);
+    std::io::copy(&mut input, &mut output).map_err(|e| format!("复制 SQLite 源文件失败：{e}"))?;
+    output.flush().map_err(|e| format!("刷新 SQLite 私有副本失败：{e}"))?;
+    Ok(())
+}
+
+fn sqlite_source_stamp(path: &Path) -> Option<(u64, Option<SystemTime>)> {
+    fs::symlink_metadata(path).ok().and_then(|meta| {
+        if meta.file_type().is_file() && !meta.file_type().is_symlink() {
+            Some((meta.len(), meta.modified().ok()))
+        } else {
+            None
+        }
+    })
+}
+
 fn snapshot_sqlite_file(source: &Path, destination: &Path) -> Result<CopiedFile, String> {
     let source_meta = fs::metadata(source).map_err(|e| format!("无法读取 SQLite 元数据：{e}"))?;
     let mtime = source_meta.modified().unwrap_or(UNIX_EPOCH);
-    let source_conn = Connection::open_with_flags(
-        source,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(|e| format!("无法以只读方式打开 SQLite：{e}"))?;
-    source_conn
-        .busy_timeout(Duration::from_secs(5))
-        .map_err(|e| format!("无法设置 SQLite busy timeout：{e}"))?;
-    let mut destination_conn =
-        Connection::open(destination).map_err(|e| format!("无法创建 SQLite 暂存文件：{e}"))?;
-    {
-        let backup = Backup::new(&source_conn, &mut destination_conn)
-            .map_err(|e| format!("无法启动 SQLite online backup：{e}"))?;
-        backup
-            .run_to_completion(64, Duration::from_millis(10), None)
-            .map_err(|e| format!("SQLite online backup 失败：{e}"))?;
+    let wal_source = PathBuf::from(format!("{}-wal", source.to_string_lossy()));
+    let scratch_parent = destination
+        .parent()
+        .ok_or_else(|| "SQLite 暂存目标缺少父目录".to_string())?;
+    let mut last_error = String::new();
+
+    for _attempt in 0..3 {
+        let scratch = tempfile::Builder::new()
+            .prefix(".ai-usage-backup-sqlite-")
+            .tempdir_in(scratch_parent)
+            .map_err(|e| format!("无法创建 SQLite 私有复制目录：{e}"))?;
+        let copied_main = scratch.path().join("live.sqlite");
+        let copied_wal = scratch.path().join("live.sqlite-wal");
+        let before = (sqlite_source_stamp(source), sqlite_source_stamp(&wal_source));
+        let copy_result = (|| -> Result<(), String> {
+            copy_new_file(source, &copied_main)?;
+            match fs::metadata(&wal_source) {
+                Ok(meta) if meta.len() > 0 => copy_new_file(&wal_source, &copied_wal)?,
+                _ => {}
+            }
+            Ok(())
+        })();
+        if let Err(error) = copy_result {
+            last_error = error;
+            continue;
+        }
+        let after = (sqlite_source_stamp(source), sqlite_source_stamp(&wal_source));
+        if before != after {
+            last_error = "源 SQLite 在复制期间发生变化".to_string();
+            continue;
+        }
+
+        // Never open the original database directly: SQLite may create or
+        // rewrite -wal/-shm files even for a read-only connection. Work only
+        // on the private copy so Token Monitor's data directory stays untouched.
+        let work_result = (|| -> Result<(), String> {
+            let _ = fs::remove_file(destination);
+            let source_conn = Connection::open(&copied_main)
+                .map_err(|e| format!("无法打开 SQLite 私有副本：{e}"))?;
+            source_conn
+                .busy_timeout(Duration::from_secs(5))
+                .map_err(|e| format!("无法设置 SQLite busy timeout：{e}"))?;
+            let mut destination_conn = Connection::open(destination)
+                .map_err(|e| format!("无法创建 SQLite 暂存文件：{e}"))?;
+            {
+                let backup = Backup::new(&source_conn, &mut destination_conn)
+                    .map_err(|e| format!("无法启动 SQLite online backup：{e}"))?;
+                backup
+                    .run_to_completion(64, Duration::from_millis(10), None)
+                    .map_err(|e| format!("SQLite online backup 失败：{e}"))?;
+            }
+            drop(destination_conn);
+            drop(source_conn);
+            Ok(())
+        })();
+        if let Err(error) = work_result {
+            let _ = fs::remove_file(destination);
+            last_error = error;
+            continue;
+        }
+        let staged_meta =
+            fs::metadata(destination).map_err(|e| format!("无法读取 SQLite 快照元数据：{e}"))?;
+        let sha256 =
+            sha256_file(destination).map_err(|e| format!("无法计算 SQLite 快照哈希：{e}"))?;
+        return Ok(CopiedFile {
+            size: staged_meta.len(),
+            mtime,
+            sha256,
+            changed: false,
+        });
     }
-    drop(destination_conn);
-    drop(source_conn);
-    let staged_meta =
-        fs::metadata(destination).map_err(|e| format!("无法读取 SQLite 快照元数据：{e}"))?;
-    let sha256 = sha256_file(destination).map_err(|e| format!("无法计算 SQLite 快照哈希：{e}"))?;
-    Ok(CopiedFile {
-        size: staged_meta.len(),
-        mtime,
-        sha256,
-        changed: false,
-    })
+    Err(format!(
+        "SQLite 文件在复制期间持续变化或无法读取：{last_error}"
+    ))
 }
 
 fn archive_path_to_fs(root: &Path, archive_path: &str) -> AppResult<PathBuf> {
@@ -565,6 +635,7 @@ mod tests {
     use crate::verify::{extract_snapshot, verify_snapshot};
     use crate::models::ExtractRequest;
     use chrono::TimeZone;
+    use rusqlite::OpenFlags;
     use std::io::Read;
     use zip::ZipArchive;
 
@@ -709,6 +780,44 @@ mod tests {
         let value: String = snap.query_row("SELECT v FROM t", [], |row| row.get(0)).unwrap();
         assert_eq!(value, "wal-only");
         drop(conn);
+    }
+
+    #[test]
+    fn sqlite_snapshot_does_not_create_or_touch_source_sidecars() {
+        let temp = tempfile::tempdir().unwrap();
+        let src_dir = temp.path().join("source");
+        fs::create_dir_all(&src_dir).unwrap();
+        let src = src_dir.join("archive.sqlite");
+        {
+            let conn = Connection::open(&src).unwrap();
+            conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE t(v TEXT); INSERT INTO t VALUES ('stable');")
+                .unwrap();
+        }
+        // Remove any WAL/SHM left by the writer, then capture the exact directory state.
+        let _ = fs::remove_file(src_dir.join("archive.sqlite-wal"));
+        let _ = fs::remove_file(src_dir.join("archive.sqlite-shm"));
+        let snapshot_dir_state = |dir: &Path| -> Vec<(String, u64)> {
+            let mut items: Vec<_> = fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| {
+                    let entry = entry.unwrap();
+                    let meta = entry.metadata().unwrap();
+                    (entry.file_name().to_string_lossy().to_string(), meta.len())
+                })
+                .collect();
+            items.sort();
+            items
+        };
+        let before = snapshot_dir_state(&src_dir);
+        let dst = temp.path().join("staged.sqlite");
+        snapshot_sqlite_file(&src, &dst).unwrap();
+        let after = snapshot_dir_state(&src_dir);
+        assert_eq!(before, after, "source directory must not gain or change files");
+        assert!(!src_dir.join("archive.sqlite-wal").exists());
+        assert!(!src_dir.join("archive.sqlite-shm").exists());
+        let check = Connection::open_with_flags(&dst, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let value: String = check.query_row("SELECT v FROM t", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, "stable");
     }
 
     #[test]

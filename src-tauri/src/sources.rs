@@ -350,19 +350,20 @@ fn scan_token_monitor(candidate: &Candidate, scan: &mut SourceScan) {
         });
     }
     for name in sqlite_names {
-        for suffix in ["-wal", "-shm"] {
-            let sidecar_name = format!("{name}{suffix}");
-            let sidecar_path = candidate.root.join(&sidecar_name);
-            if let Ok(meta) = fs::symlink_metadata(&sidecar_path) {
-                if meta.file_type().is_file() && !meta.file_type().is_symlink() {
-                    scan.sidecars.push(FileStamp {
-                        path: sidecar_name,
-                        size: meta.len(),
-                        mtime_ns: crate::paths::system_time_nanos(
-                            meta.modified().unwrap_or(UNIX_EPOCH),
-                        ),
-                    });
-                }
+        // Only the WAL can carry committed changes. The -shm index is an
+        // ephemeral shared-memory file that SQLite rewrites even for reads;
+        // including it would make unchanged snapshots look different forever.
+        let sidecar_name = format!("{name}-wal");
+        let sidecar_path = candidate.root.join(&sidecar_name);
+        if let Ok(meta) = fs::symlink_metadata(&sidecar_path) {
+            if meta.file_type().is_file() && !meta.file_type().is_symlink() {
+                scan.sidecars.push(FileStamp {
+                    path: sidecar_name,
+                    size: meta.len(),
+                    mtime_ns: crate::paths::system_time_nanos(
+                        meta.modified().unwrap_or(UNIX_EPOCH),
+                    ),
+                });
             }
         }
     }
@@ -751,6 +752,10 @@ mod tests {
         wal.sync_all().unwrap();
         let (fp_b, _) = compute_fingerprint(&scan_selected(&env, &selection));
         assert_ne!(fp_a, fp_b);
+        // The shared-memory index changes on ordinary reads and must not affect the fingerprint.
+        write(&tm_root.join("session-usage-archive.sqlite-shm"), b"ephemeral-index");
+        let (fp_c, _) = compute_fingerprint(&scan_selected(&env, &selection));
+        assert_eq!(fp_b, fp_c);
     }
 
     #[test]

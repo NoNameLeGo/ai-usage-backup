@@ -172,7 +172,7 @@ interface TargetOutcome {
 ```
 
 - 只含所选且存在的来源；不可用来源写 `available:false`，并使 `fingerprintOk=false`。
-- SQLite 主库额外纳入同目录 `-wal`、`-shm` 的大小/mtime（sidecars），避免 WAL 写入漏检；sidecar 不进入 ZIP。
+- SQLite 主库额外纳入同目录 `-wal` 的大小/mtime（sidecars），避免 WAL 写入漏检；**不纳入 `-shm`**，因为 SQLite 在普通读取时就会重写共享内存索引，纳入会造成未变化也永不跳过。sidecar 不进入 ZIP。
 - `fingerprintOk` 还要求扫描无元数据/读取错误。只有 `fingerprintOk=true` 才写目标状态或允许跳过。
 - 定时跳过条件：`force=false` 且存在指纹且所有启用目标都有同一指纹、`fileName`，且 `target.has_snapshot(fileName, sizeBytes)=true`（本地存在且大小一致；WebDAV HEAD 200 且长度一致）。否则生成新快照。手动 `force=true` 从不跳过。
 - 只有**最近一次实际备份运行完整成功**才保留可跳过状态：一次运行最终为 `failed` 或 `partial_success` 时，必须移除所有当前启用目标的旧跳过状态（即使其中某个目标本次成功）；下一次定时就会重新尝试。只有完整成功且扫描质量完整时，才为所有成功目标记录同一指纹/文件。`skipped` 不改变状态。
@@ -237,7 +237,7 @@ interface BackupProgress {
 - 对非白名单文件仅计数 `ignoredNonWhitelisted`，不把文件名写入清单。对匹配白名单但读取/metadata 失败的文件，记入 `skipped` 并使快照 `qualityComplete=false`。扫描目录失败同样置 false 并写 warning。
 - 路径不是有效 UTF-8、或不符合归档安全路径规则的文件跳过并警告。
 - 归档路径映射：`token-monitor/<name>`、`sources/pi/sessions/<rel>`、`sources/pi-default/sessions/<rel>`、`sources/dsh/sessions/<rel>`，其中 `<rel>` 用 `/` 连接。
-- 指纹 sidecar 只针对 Token Monitor `.sqlite`：`<name>-wal`、`<name>-shm` 存在时纳入，不进归档。
+- 指纹 sidecar 只针对 Token Monitor `.sqlite`：`<name>-wal` 存在时纳入，不进归档；`-shm` 明确忽略。
 - 来源目录不存在：`available=false`、`fileCount=0`、warning，`fingerprintOk=false`。存在但无白名单文件：`available=true`、`fileCount=0`；若最终没有任何文件可归档则备份失败。
 
 ## 4. 快照构建
@@ -246,7 +246,7 @@ interface BackupProgress {
 
 1. 创建 `workRoot/.ai-usage-backup-stage-<uuid>/payload`。`workRoot` 为本地备份目录（本地目标启用）或 `dataDir/work`（仅 WebDAV）。
 2. 逐文件复制到 `payload/<archivePath>`，256 KiB 缓冲流式读取并同时 SHA-256；不整文件读入内存。普通文件读失败：删除该暂存文件，记 skipped/warning，`qualityComplete=false`，继续。复制前后 metadata 变化则保留实际复制字节并警告、置 `qualityComplete=false`。
-3. `.sqlite`：只读打开源库（`SQLITE_OPEN_READ_ONLY`，busy timeout 5s），用 `rusqlite::backup::Backup` 分步复制到暂存文件；失败则跳过该文件并警告。复制后对暂存文件算 SHA-256。测试用 WAL 模式合成库，同时有活跃连接与未 checkpoint 的 WAL 数据。
+3. `.sqlite`：**绝不直接打开源库**（SQLite 即使在只读连接下也可能在源目录创建/改写 `-wal`、`-shm`）。每轮先在暂存目录的私有子目录中流式复制主库及非空 `-wal`（不复制 `-shm`），对比复制前后的主库/WAL 大小与 mtime；有变化则最多重试 3 次。元数据稳定后只打开私有副本（busy timeout 5s），用 `rusqlite::backup::Backup` 生成最终暂存库。失败则删除半成品并跳过该文件、给出警告；源目录保持不动。测试用 WAL 模式合成库，覆盖活跃 WAL 数据与“源目录无新增/改动文件”。
 4. 暂存文件按归档路径排序；任一归档文件存在则继续；否则返回 `no_files` 失败。
 5. 单来源失败不阻止其他来源；只要有文件归档就生成快照，`qualityComplete=false` 最终映射 `partial_success`。
 
