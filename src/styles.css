@@ -1815,6 +1815,10 @@ a {
   align-items: stretch;
 }
 
+.source-grid--quad {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .source-card {
   position: relative;
   display: flex;
@@ -5229,6 +5233,10 @@ html {
 }
 
 @media (max-width: 600px) {
+  .source-grid--quad {
+    grid-template-columns: 1fr;
+  }
+
   .view {
     padding: 18px 16px 38px;
   }

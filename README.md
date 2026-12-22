@@ -4,12 +4,12 @@
 
 [![CI](https://github.com/NoNameLeGo/ai-usage-backup/actions/workflows/ci.yml/badge.svg)](https://github.com/NoNameLeGo/ai-usage-backup/actions/workflows/ci.yml)
 
-**状态：首版实现中。** 需求、架构、数据契约与任务拆分见 [`doc/`](doc/)；实际完成情况与验证证据以 [`doc/tasks/progress.md`](doc/tasks/progress.md) 为准。
+**状态：0.1.0 首版已实现，并通过 Windows Actions 构建与合成数据桌面烟测。** 需求、架构、数据契约与任务拆分见 [`doc/`](doc/)；实际完成情况、验证证据、未验证项与路线图以 [`doc/tasks/progress.md`](doc/tasks/progress.md) 为准。
 
 ## 它做什么
 
 - **两类备份对象，设置里独立勾选**
-  - Token Monitor 白名单用量归档：`session-usage-archive.sqlite`、`daily-history-calendars.json`、`daily-history-archive.json`、`collector-anchor.json`、可选的 `limits-history.sqlite`。SQLite 用 online backup API 取一致性快照，不直接复制正在写的库。
+  - Token Monitor 白名单用量归档：`session-usage-archive.sqlite`、`daily-history-calendars.json`、`daily-history-archive.json`、`collector-anchor.json`、可选的 `limits-history.sqlite`。SQLite 主库与 `-wal` 先流式复制到私有暂存目录，再在副本上用 online backup API 取一致性快照；不直接打开源库，避免在 Token Monitor 目录创建 `-wal`/`-shm`。
   - 原始会话记录：首版只支持 **Pi** 与 **DeepSeekRuntime（dsh）** 的 `sessions` 子树。
 - **独立工具**：不要求安装或运行 Token Monitor；它只是可选的只读数据来源，本工具不修改它。
 - **每次完整快照**：一个标准 ZIP，包含 `manifest.json`、`checksums.sha256`、`RESTORE.md` 与白名单负载；不做增量链。
@@ -56,6 +56,8 @@
 4. 安装器或 exe **未做代码签名**，Windows SmartScreen 可能提示“未知发布者”。可先核对 `SHA256SUMS.txt`，再选择“更多信息 → 仍要运行”。
 
 WebView2：Windows 11 通常自带；若缺少，Tauri/NSIS 会按默认策略引导安装。
+
+发布版由 `.github/workflows/release.yml` 在推送 `v*` tag 或手动 `workflow_dispatch`（输入 tag，如 `v0.1.0`）时生成。手动触发默认创建草稿 Release，便于先检查产物；tag 触发直接发布。仓库当前未配置签名证书。
 
 ## 使用
 
@@ -125,3 +127,9 @@ CI 在 `windows-latest` 执行以上 Rust 测试、前端检查与 NSIS 构建�
 
 ZIP 加密；一键恢复原路径与恢复前自动备份；按工具/日期选择性恢复；更多来源（Claude Code、Codex、OpenCode 等）；macOS 构建与 launchd；托盘/通知；去重与更多远程目标。
 
+## 已知验证边界
+
+- 已在本机下载最终 Actions 产物，对便携 exe 完成真实 GUI 手动备份/历史/日志/设置/原始记录确认模态框/计划任务注册与注销烟测，并在隔离合成数据上完成无窗口 CLI 的跳过、重试、保留、校验与解压实测。
+- **真实坚果云 WebDAV 未用真实账号验收**：HTTPS 强制、凭据存储接口、临时名上传 → MOVE → 回读校验、远程保留、失败清理与原始记录门禁由 Rust 单元测试及本地 mock WebDAV 服务器验证。首次真实连接请在“设置 → WebDAV”填写并点“测试连接”，不要向仓库或聊天提交应用密码。
+- 安装器未做代码签名，也未在本轮执行完整安装/卸载向导；portable exe 已实际运行，NSIS 安装器已由 CI 产出并核对 SHA-256。
+- 计划任务已实际注册为当前用户交互式、最低权限任务并核对 XML 的 `StartWhenAvailable` / `IgnoreNew` 等设置；为避免触碰真实会话，本轮没有让该真实计划任务自行触发，无窗口执行由便携 exe 的 `--run-scheduled` 在合成环境验证。macOS 构建仍在路线图。

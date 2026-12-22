@@ -60,7 +60,7 @@ pnpm tauri build --bundles nsis
 ## 测试与检查
 
 - 前端：`pnpm test`、`pnpm typecheck`、`pnpm build`。
-- Rust（Actions `windows-latest`）：`cargo test --manifest-path src-tauri/Cargo.toml`、`cargo fmt --check`（采用时）。
+- Rust（Actions `windows-latest`）：`cargo test --manifest-path src-tauri/Cargo.toml`。
 - Windows 打包：`pnpm tauri build --bundles nsis`，便携 ZIP 由 workflow 组装；artifact 名 `ai-usage-backup-windows-x64`。
 - 查看 CI：`gh run list --repo NoNameLeGo/ai-usage-backup --limit 5`；失败日志 `gh run view <id> --log-failed`。
 
@@ -82,4 +82,3 @@ pnpm tauri build --bundles nsis
 ## 进度与文档
 
 `doc/tasks/progress.md` 是共享事实来源。每步记录真实运行的命令、结果、CI 链接、失败与修复；完成项才勾选。后续编码代理先读 `doc/prompt.md`。
-

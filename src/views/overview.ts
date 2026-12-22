@@ -309,7 +309,7 @@ export function mountOverview(root: HTMLElement, ctx: AppContext): () => void {
           `<p class="empty-text">点击重新检测，或确认本机是否安装过 Token Monitor、Pi 或 dsh。</p>` +
           `<button type="button" class="btn btn-secondary btn-sm" data-action="detect-sources" data-focus="overview-source-detect">${detecting ? spinner() : icon("refresh", 14)}<span>${detecting ? "检测中…" : "重新检测来源"}</span></button>` +
           `</div>`
-        : `<div class="source-grid" aria-busy="${busyKind !== null ? "true" : "false"}">` +
+        : `<div class="source-grid${sources.length >= 4 ? " source-grid--quad" : ""}" aria-busy="${busyKind !== null ? "true" : "false"}">` +
           sources
             .map((source) => {
               const selected = selectionValue(bootstrap.settings.sources, source.kind);
