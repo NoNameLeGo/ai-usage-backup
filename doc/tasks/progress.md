@@ -2,9 +2,9 @@
 
 ## 当前状态
 
-**首版 0.1.0 已实现并通过 Windows Actions 构建、Rust 单元测试、前端测试与合成数据桌面实测。**
+**首版 0.1.0 已实现并通过 Windows Actions 构建、Rust 单元测试、前端测试与合成数据桌面实测。随后加入 Catppuccin 官方四风味配色增强，也已完成 CI 与真实 Windows Tauri 产物验证。**
 
-最终代码提交：`10433f5`（UI 四来源 2×2 布局与文档收口；其 CI 结果见下方“最终提交”）。
+最终代码提交：`4c18fe9`（Catppuccin 配色增强 + WebDAV MOVE 回退清理稳健性修复）；其 CI 与产物实测见“Catppuccin 增强验证”。
 
 已确认决策：Tauri 2；目录 `D:\Vibe-Coding\ai-usage-backup`；公开仓库 `NoNameLeGo/ai-usage-backup`；WebDAV 为紧随首版的 P1，已实现并有 mock 自动测试；默认定时关闭、预设每天一次；首版 ZIP 不加密但界面/文档明确告警。
 
@@ -37,7 +37,11 @@
 
 ### Catppuccin 增强验证
 
-（CI 与最终 Windows 产物实测结果在推送后填入。）
+- Actions [50996959682](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/50996959682) / `ac448df`：前端通过；Rust **49 通过 / 1 失败**（`webdav::tests::move_unsupported_falls_back_to_direct_put`，MOVE 不支持回退后残留 `.part`）。修复：消费 MOVE 405 响应体，并对临时文件清理做短间隔重试，清理失败不再静默继续。
+- Actions [50998026147](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/50998026147) / `4c18fe9`：**成功**；Rust **50 passed / 0 failed**、前端测试与构建、Windows NSIS 构建、便携 ZIP 与 artifact 上传全部通过。
+- 该 run 的最终 Windows artifact（`D:\Vibe-Coding\data\ai-usage-backup\artifacts-catppuccin`）：安装器 4,155,369 B（SHA-256 `a4cf80711b597f1ef65af4cbc563c6c36b62686648283407c8ae18c9286d2b80`）、便携 ZIP 5,706,336 B（`e80899b3b93fada15a1dc34840c7ac713281addf4abb6e34321aef253f71a960`）、exe 15,160,832 B（`06fa896538b68df8e932a2705c575dda1b26f6bcef574aa71c27cee0c80149fc`）。
+- **真实 Tauri 产物实测（仅合成数据，Windows UI Automation）**：在 `settings.json` 不含 `theme` 的旧格式起点启动，应用正确回退档案纸并显示“配色主题：档案纸”；打开真实主题选择器选中 Catppuccin Mocha，界面状态播报“已应用并保存：Catppuccin Mocha”，`settings.json` 新增 `"theme":"catppuccin-mocha"` 且其余字段不变，`app.log` 记录 `theme_changed theme=catppuccin-mocha`（无密码/正文）。随后在设置页切换“隐藏主机名”并保存，主题仍为 Mocha；关闭应用后删除合成 WebView2 目录（清空 localStorage 首帧缓存）并重启，触发按钮仍显示 Mocha，证明持久化由后端设置而非仅缓存驱动。真实截图：`theme-qa/tauri-real-mocha-dialog.png`、`theme-qa/tauri-real-restart-mocha.png`。
+- **草稿 Release 已刷新**：[Release workflow run 51105263464](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/51105263464) 的 Verify 与 Build/Publish job 均成功；仍为同一份 Draft `AI Usage Backup v0.1.0`（id `492294058`，未公开），附件已更新为 Catppuccin 构建：便携 ZIP 5,706,335 B、安装器 4,157,369 B、`SHA256SUMS.txt` 298 B（2026-12-23 00:14 本地时间更新）。
 
 ## 实际验证证据
 
