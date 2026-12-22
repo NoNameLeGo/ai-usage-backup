@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AI Usage Backup",
+  "version": "0.1.0",
+  "identifier": "com.nonamelego.aiusagebackup",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AI Usage Backup",
+        "width": 1220,
+        "height": 820,
+        "minWidth": 1040,
+        "minHeight": 720,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "shortDescription": "本地优先的 AI 用量归档与会话记录备份工具",
+    "longDescription": "独立、本地优先的 Windows 桌面备份工具：将 Token Monitor 白名单用量归档与 Pi / DeepSeekRuntime 原始会话记录打包为带清单和校验的完整 ZIP 快照。",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}
