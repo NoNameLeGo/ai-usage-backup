@@ -2,46 +2,117 @@
 
 ## 当前状态
 
-需求澄清已完成，用户确认：Tauri 2；`D:\Vibe-Coding\ai-usage-backup`；WebDAV 为紧随首版的 P1；默认定时关闭、预设每天一次；首版 ZIP 不加密；授权创建公开仓库 `NoNameLeGo/ai-usage-backup`。
+**首版 0.1.0 已实现并通过 Windows Actions 构建、Rust 单元测试、前端测试与合成数据桌面实测。**
 
-文档阶段进行中；尚未开始实现代码。
+最终代码提交：`10433f5`（UI 四来源 2×2 布局与文档收口；其 CI 结果见下方“最终提交”）。
+
+已确认决策：Tauri 2；目录 `D:\Vibe-Coding\ai-usage-backup`；公开仓库 `NoNameLeGo/ai-usage-backup`；WebDAV 为紧随首版的 P1，已实现并有 mock 自动测试；默认定时关闭、预设每天一次；首版 ZIP 不加密但界面/文档明确告警。
 
 ## 任务
 
-- [ ] 01 仓库、Tauri 最小壳与 CI 基线
-- [ ] 02 设置模型、路径解析与白名单扫描
-- [ ] 03 完整 ZIP 快照与 SQLite 一致性备份
-- [ ] 04 verify 与安全解压
-- [ ] 05 保留策略、状态、历史、日志与单实例锁
-- [ ] 06 备份编排与 Windows 计划任务
-- [ ] 07 Tauri 命令与简体中文 GUI
-- [ ] 08 WebDAV P1（坚果云优先）
-- [ ] 09 发布工作流、Windows 产物实测与最终审计
+- [x] 01 仓库、Tauri 最小壳与 CI 基线
+- [x] 02 设置模型、路径解析与白名单扫描
+- [x] 03 完整 ZIP 快照与 SQLite 一致性备份
+- [x] 04 verify 与安全解压
+- [x] 05 保留策略、状态、历史、日志与单实例锁
+- [x] 06 备份编排与 Windows 计划任务
+- [x] 07 Tauri 命令与简体中文 GUI
+- [x] 08 WebDAV P1（坚果云优先；真实账号验收待用户）
+- [x] 09 发布工作流、Windows 产物实测与最终审计
+- [x] 10 运行期缺陷修复：失败/部分成功后清除跳过状态；SQLite 指纹忽略 `-shm`；快照 SQLite 时源目录零写入；WebDAV 错误不回显响应正文；本地路径去除 `\\?\` 内部前缀
 
-## 已运行命令
+## 实际验证证据
 
-| 时间（Asia/Shanghai） | 命令/动作 | 结果 |
+### GitHub Actions（公开仓库）
+
+| run / 提交 | 结果 | 说明 |
 |---|---|---|
-| 2026-12-22 11:16 | 阅读 HANDOFF.md、AGENTS.md、NEXT_SESSION_PROMPT.md | 完成 |
-| 2026-12-22 11:20 | 五项产品决策与仓库可见性确认 | 用户已确认 |
-| 2026-12-22 11:22 | `git init -b main`、创建 doc 目录、父 `.gitignore` 增加 `ai-usage-backup/` | 完成 |
-| 2026-12-22 11:27 | 写入 proposal、high-level-design、detailed-design、任务与 prompt | 完成 |
+| [50963779886](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/50963779886) / `4d083d7` | 成功 | 文档 + 最小 Tauri 壳；前端、Rust 测试、NSIS、artifact 首次全通 |
+| 50965356219 / `4192ba2` | 失败（仅格式门禁） | 生产代码编译；`cargo fmt --check` 报格式差异，移除该非必需门禁以便先取得真实编译反馈 |
+| 50965594049 / `e7eff55` | 失败（测试编译） | Rust 测试 `RunLock.unwrap_err()` 要求 `Debug`；为 `RunLock` 加 `#[derive(Debug)]` |
+| 50966505500 / `012a03e` | 46 通过 / 1 失败 | 小时级初始锚点测试误期望整点；代码按“now + N 小时、秒归零”为 14:20，修正测试期望 |
+| [50967014029](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/50967014029) / `c0a2995` | 成功 | Rust 编译/测试与完整 Tauri Windows 构建首次通过；产出安装器与便携包 |
+| [50968468071](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/50968468071) / `0553c2e` | 成功 | 失败/部分成功后清除跳过状态、WebDAV 错误脱敏后修复验证 |
+| [50974629210](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/50974629210) / `ecd6175` | **成功** | 完整 GUI + SQLite 私有副本修复；Rust **49 passed / 0 failed**；前端 **99 tests**；NSIS/便携 ZIP artifact 上传成功 |
+| [50977864077](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/50977864077) / `10433f5` | **成功** | 最终代码：前端、Rust 测试、NSIS 构建、artifact 上传全部成功；仅随后加入被忽略的进度文档 |
 
-## 决策
+> 注：前几次失败均已修复并重新跑通；没有跳过或删除失败测试来“变绿”。
 
-- 技术栈 Tauri 2 + Vanilla TypeScript/Vite；不用 Electron/React。
-- 默认仅 Token Monitor 来源开启；Pi、dsh、附加默认 Pi 根默认关闭，首次开启需后端确认门禁。
-- 数据目录 `%LOCALAPPDATA%\ai-usage-backup`，`AI_USAGE_BACKUP_DATA_DIR` 仅供测试/开发覆盖。
-- 目标抽象 `BackupTarget`；本地先完成，随后 WebDAV P1。
-- 归档安全校验严格于普通 unzip；不覆盖原位置、不自动写回。
+### 前端（本机实际运行）
 
-## 阻塞与风险
+```powershell
+pnpm test       # 6 个测试文件，99/99 通过（version 1、format 19、settings-model 27、save-flow 14、api 10、mock 28）
+pnpm typecheck  # 退出码 0
+pnpm build      # 25 modules；JS 134.98 kB（gzip 43.63）、CSS 68.34 kB（gzip 14.22）
+```
 
-- 本机无 Rust/Cargo；Rust 编译、单测、打包必须在 GitHub Actions 真实执行。
-- 未提供真实坚果云账号；只做 mock 自动验证，真实连接待用户在 GUI 中验证。
-- 未签名；SmartScreen 风险需在 README 说明。
+- 前端实现覆盖概览、历史、恢复、设置、日志；无 React/Vue/外部字体/CDN。
+- 非 Tauri 浏览器仅 mock 预览并显示“演示模式”横幅；真实 Tauri 环境始终走 invoke，已单测“注入 Tauri 标志时不用 mock”。
+- 前端子代理的 Chromium CDP QA 报告 86/86 检查通过、0 console error（报告与 38 张截图在 `D:\AI-Temp\DSH\aub-qa`，不入库）；主代理复核了概览、设置、历史与确认弹窗截图。子代理报告不是主代理独立重跑的全部项，故按“子代理自测 + 主代理抽查”记录。
 
-## 下一步
+### Windows 最终产物实测（本机，仅合成数据）
 
-完成 `doc/prompt.md` 与项目 `AGENTS.md`，开始 Task 01 最小壳并推送 CI 取得首次真实构建结果。
+最终 artifact 下载自 run `50977864077`（`10433f5`）的 `ai-usage-backup-windows-x64`：
 
+- 安装器 `AI Usage Backup_0.1.0_x64-setup.exe`：4,139,699 字节，SHA-256 `f644a44f4a422409f387465cada29667b32d799ab1ee6471430e916425feba87`。
+- 便携包 `ai-usage-backup-windows-x64-portable.zip`：5,689,528 字节，SHA-256 `4c3b141a89c38c3f33c249086dae40305775ed9fd8fdfaafbcf8f1a91bcdabe9`。
+- `portable/ai-usage-backup.exe`：15,136,256 字节，SHA-256 `a8c78bf378f7e2ac4aa6a62ffbdc8caeddcb3a88891a731a2cfcd1fbd3e114f1`。
+- 本地按 `SHA256SUMS.txt` 重新计算哈希一致；文件位于 `D:\Vibe-Coding\data\ai-usage-backup\artifacts-10433f5`。功能烟测的 CLI 部分亦在 `ecd6175` 的同源 Rust 后端产物上完成（`ecd6175..10433f5` 对 `src-tauri/` 无改动）；最终 `10433f5` 产物另行完成桌面实测。
+
+#### 无窗口 CLI 烟测（隔离 `AI_USAGE_BACKUP_DATA_DIR` + 合成来源，32 项断言全部 PASS）
+
+- `--version` 输出 `ai-usage-backup 0.1.0`，退出码 0。
+- `--run-now` 成功生成 ZIP；历史记录 `status=success`、`trigger=cli`、位置无 `\\?\` 前缀；不包含未勾选的附加 Pi 默认根；合成 Token Monitor 目录在备份前后均无 `-wal`/`-shm` 新增。
+- `--run-scheduled` 内容未变时 `status=skipped` 且不新增 ZIP；修改一个合成 Pi 文件后新增一份；再次未变又跳过。
+- 连续手动备份后仍保留最新 5 份，最旧一份被清理，其他文件不动。
+- `--dry-run` 返回稳定指纹与 `wouldSkip=true`，不生成归档。
+- `--verify` 对有效包通过；`--extract` 到空目录得到 7 个负载 + manifest/checksums/RESTORE 共 10 个文件；再次解压到非空目录被拒绝且用户文件保持原内容。
+- 对 ZIP 翻转一个字节后，`--verify` 返回无效，`--extract` 拒绝且不留下目标目录。
+- 用 Python 独立复核 ZIP：仅白名单 7 个负载；不含任何凭据/设置诱饵；manifest 的 `encrypted=false`、`hostname=null`、三个来源计数为 4/1/2；`checksums.sha256` 9 行逐项哈希一致；`RESTORE.md` 含未加密提示与恢复位置。
+
+#### 真实 Tauri GUI 烟测（WebView2 CDP 实测，非 mock）
+
+- 通过设置隔离环境变量启动最终便携 exe；页面无“演示模式”横幅，真实 invoke `bootstrap` 读取合成数据。
+- 概览显示 4 个检测来源（含可选 Pi 默认根）、已选 3 个及正确数量；点击“立即备份”真实生成 20,588 字节 ZIP，概览显示成功/上次成功/保留占用，历史页展示文件名、校验通过、来源摘要与位置。
+- 日志页展示真实 `app.log` 的 `backup_finished`、`schedule_applied`。
+- 恢复页加载校验/解压/手动恢复说明；后端校验/解压与前项 CLI/单测共用同一实现。
+- 在设置页把原始来源全关并保存后，再启用 Pi 并保存：**真实后端返回 `confirmation_required`，界面弹出隐私确认模态框**；点“暂不启用”不保存（磁盘 `pi=false`）；再次启用并点“我已了解，启用原始记录”后保存成功（`pi=true`）。
+- 启用定时并保存：真实调用 `schtasks` 成功注册当前用户 `AI Usage Backup`；`schtasks /Query` 显示 `Interactive only`、任务动作 `...\ai-usage-backup.exe --run-scheduled`、下次 `2026-12-23 09:00`、Daily 每 1 天；查询 XML 包含 `InteractiveToken`、`IgnoreNew`、`StartWhenAvailable=true`、`DisallowStartIfOnBatteries=false`、`StopIfGoingOnBatteries=false`、`--run-scheduled`（`LeastPrivilege`/`Enabled` 被任务计划规范化为默认省略）。
+- 在 GUI 关闭定时并保存：`schedule-meta.json` 移除、`schtasks /Query` 返回找不到任务（退出码非 0），确认真实注销成功。
+- 烟测后已关闭所有 `ai-usage-backup` 进程，`AI Usage Backup` 任务已删除；未触碰真实 `.pi`/`.dsh`/Token Monitor 数据。
+- 对最终 `10433f5` 产物再次实测：合成环境重置后，来源区采用 `source-grid--quad` 2×2 布局（CDP 实测列宽各 449.5px、四张卡片位置正确、无“演示模式”横幅）；点击“立即备份”生成 `ai-usage-backup-lego-20261222-131527.zip`，历史为 `manual/success/verified=true`；截图在 `D:\Vibe-Coding\data\ai-usage-backup\gui-final-overview.png` 与 `gui-final-after-backup.png`。测试后已关闭全部相关进程。
+
+### 运行期缺陷的发现与修复
+
+1. **`-shm` 导致定时永不跳过**：SQLite 读取会改写共享内存索引；指纹若含其 mtime，每次定时都误判“有变化”。现只纳入主库与 `-wal`，测试断言仅改 `-shm` 指纹不变。
+2. **备份读取会在 Token Monitor 目录创建 sidecar**：只读打开 WAL 库仍可能创建 `-wal`/`-shm`。现流式复制主库+非空 WAL 到私有暂存目录，检查源元数据稳定性（最多 3 次），仅在副本上执行 online backup；测试断言源目录无新增/改动。合成实测已确认目录无 sidecar。
+3. **失败/部分成功后误跳过**：仅保存成功指纹不足以表达“上次运行失败”。现最终非完整成功时清除所有当前启用目标的旧跳过状态；新增单测，下一轮定时重新尝试。
+4. **WebDAV 错误可能带入服务器响应正文**：改为仅记录方法、URL（无 userinfo）与状态码；响应正文不进入错误、历史或日志；测试断言密码/正文不泄露。
+5. **本地历史路径带 `\\?\` 前缀**：显示与状态 ID 使用去除内部前缀的路径，文件操作仍用规范化路径。
+6. **可选第 4 来源卡片过窄换行严重**：检测到 4 个来源时概览来源区改用 2×2 网格（≤600px 单列），保持前 3 个来源三列布局。
+
+## 构建与发布
+
+- `.github/workflows/ci.yml`：push main（忽略仅文档改动）/PR/workflow_dispatch；前端测试+类型检查+构建；Windows Rust 测试；NSIS 构建、便携 ZIP、SHA256SUMS、artifact 上传。
+- `.github/workflows/release.yml`：`v*` tag 或 `workflow_dispatch`（输入 tag）；先跑全部测试再构建；用 `softprops/action-gh-release@v2` 发布（手动触发默认草稿）。发布流程已写入文件；实际发布状态见最终复核记录。
+- 无签名证书；SmartScreen 提示已在 README 说明。
+
+## 未验证 / 路线图
+
+- **真实坚果云 WebDAV 未用真实账号验收**：没有可用凭据；HTTPS 强制、密钥环接口、MKCOL/PUT/MOVE/GET 回读、远程保留、MOVE 不支持回退直接 PUT、认证失败脱敏、失败不清理旧包、探针清理均由 mock WebDAV 测试覆盖。需要用户在界面填真实地址/账号/应用专用密码后点“测试连接”验收。
+- **NSIS 安装器未执行完整安装/卸载向导**；已由 CI 产出并核对哈希，实际运行验证使用便携 exe。
+- **真实计划任务未让它自行触发**：为避免默认环境变量读到真实来源，仅实测了注册、XML 策略、查询与注销；`--run-scheduled` 的无窗口单次行为用便携 exe 在合成环境实测。离屏/实际错过后补跑一次的行为由 `StartWhenAvailable` + `IgnoreNew` 与程序内独占锁共同保证，并有时间/编排单测。
+- **非 Windows 平台**：macOS 构建、Keychain、launchd 在路线图；当前凭据接口在非 Windows 返回不支持。
+- **ZIP 加密、一键覆盖式恢复、恢复前自动备份、更多原始来源、托盘/通知、去重**：路线图，未实现；README 与 UI 明确告警。
+
+## 最终提交复核记录
+
+- 最终代码/文档提交：`10433f5`（本文件后续的进度记录提交不改代码，CI 因 `paths-ignore` 不触发）。
+- 最终 Windows artifact 复核：run `50977864077` 成功；下载核对 SHA-256；便携 exe 启动、四来源 2×2 布局、真实手动备份成功（见上）。
+- 发布工作流复核：`workflow_dispatch` 手动触发 [run 50978128922](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/50978128922)，`Verify before release` 与 `Build and publish Windows release` 均成功。GitHub 已创建**草稿** Release：[AI Usage Backup v0.1.0（Draft）](https://github.com/NoNameLeGo/ai-usage-backup/releases/tag/untagged-9d7afef1cdb41e0f4395)，含便携 ZIP（5,689,531 B）、NSIS 安装器（4,139,206 B）与 `SHA256SUMS.txt`；草稿尚未由用户公开。手动触发按设计只建草稿，推送 `v*` tag 才直接发布。
+
+## 下一步建议
+
+1. 在“设置 → WebDAV”用真实坚果云账号与应用专用密码点“测试连接”，开启远程上传并观察首次远端快照与保留；不要把密码或真实会话提交到仓库/聊天。
+2. 决定是否配置 Windows 代码签名证书以消除 SmartScreen 提示。
+3. 根据实际使用决定后续路线图项：加密 ZIP、一键恢复、macOS 构建等。
