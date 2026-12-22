@@ -20,6 +20,10 @@ ai-usage-backup/
 │  ├─ types.ts           与 Rust DTO 对齐的 TypeScript 类型
 │  ├─ format.ts          字节/时间/状态格式化等纯函数
 │  ├─ styles.css         视觉与响应式样式
+│  ├─ themes.css         官方 Catppuccin 四风味与档案纸的颜色令牌映射
+│  ├─ theme.ts           主题目录、应用/缓存、配色选择对话框
+│  ├─ theme-ui.css       侧栏配色入口与选择器样式
+│  ├─ theme.test.ts      主题目录/触发按钮/缓存纯函数测试
 │  ├─ test/              前端单测
 │  └─ vite-env.d.ts
 └─ src-tauri/
@@ -54,6 +58,7 @@ ai-usage-backup/
 ```json
 {
   "version": 1,
+  "theme": "archive",
   "sources": { "tokenMonitor": true, "pi": false, "dsh": false, "piDefault": false },
   "backupDir": "",
   "retention": { "maxCount": 5, "maxTotalBytes": 5368709120 },
@@ -73,6 +78,7 @@ ai-usage-backup/
 ```
 
 - 默认来源：仅 Token Monitor 开；Pi、dsh、`piDefault` 关。原始来源默认关闭，首次打开需确认。
+- `theme` 取值：`archive`（默认，原生档案纸）、`catppuccin-latte`、`catppuccin-frappe`、`catppuccin-macchiato`、`catppuccin-mocha`；未知值返回 `invalid_settings`。配色选择通过独立命令 `set_theme` 即时保存，只修改该字段，不触发隐私确认/计划任务/备份流程；设置页保存其他字段时必须保留当前已选主题（`handleSave` 取最新 `bootstrap.settings.theme`）。
 - `retention.maxCount` 为 `null` 表示不限份数，`maxTotalBytes` 为 `null` 表示不限大小；默认分别为 5 与 5 GB。若设置，`maxCount` 必须在 1..=10000，`maxTotalBytes` 必须 > 0。
 - `frequency.mode` 仅 `every_hours`（`every` 1..=23）或 `every_days`（`every` 1..=365，`hour` 0..=23，`minute` 0..=59）。UI 中“每天 09:00”即 `every_days, every=1`。
 - `webdav.url` 必须为 `https://`，不得带 userinfo；`remoteDir` 为 `/` 分隔的相对路径，禁止空段、`.`、`..`、反斜杠和控制字符；`username` 在启用时非空。
@@ -407,6 +413,7 @@ pub trait SecretStore {
 | `bootstrap` | `()` → `Bootstrap`；加载设置/历史/状态、扫描来源、协调计划任务 |
 | `detect_sources` | `()` → `SourceDescriptor[]` |
 | `save_settings` | `SaveSettingsRequest` → `SaveSettingsResult`（含计划任务警告） |
+| `set_theme` | `{ theme: ThemeId }` → `Settings`；只更新外观主题并原子保存 |
 | `run_backup` | `()` → `HistoryEntry`（手动强制）；过程中发 `backup-progress` 事件 |
 | `pick_folder` | `{ title?: string }` → `string | null` |
 | `pick_zip_file` | `()` → `string | null` |
@@ -440,6 +447,8 @@ pub trait SecretStore {
 
 “安静的档案室”：暖纸色背景（`#f3efe6`）、深墨绿文字（`#17251f`）、苔绿主按钮（`#1f6b52`）、琥珀警告（`#a15c1d`）、朱红错误（`#b34532`）。细线、编号标签、少量衬线标题与清晰无衬线正文；不使用通用渐变卡片堆叠或图表。左侧窄导航，右侧内容最大宽度约 1120px；窗口 1220×820，最小 1040×720。使用系统字体（Microsoft YaHei UI / Segoe UI）与等宽字体（Cascadia Mono），离线可用，无外部字体/CDN。所有交互控件有 `:focus-visible`；正文对比度达到 WCAG AA。
 
+配色系统在保留档案纸主题的同时加入 Catppuccin 官方四风味：**Latte（浅色）**、**Frappé / Macchiato / Mocha（深色）**。色值来自 `catppuccin/palette` 的 `palette.json`（`catppuccin/catppuccin`，MIT）。所有原硬编码颜色纳入 `--t-*` 令牌；`src/themes.css` 为每套风味提供 base/mantle/crust/surface/overlay/text/subtext 与绿/青/黄/桃/红/柔紫等映射，强调色文字在 Latte 上以 `color-mix` 向 text 加深，以满足小字号 WCAG AA；Latte 保留深色书脊（Frappé base）以维持导航对比度。深色主题下主按钮、危险/警告按钮、步骤节点等反色文字切换为 crust/base 以保持可读。
+
 ### 11.2 页面
 
 - **概览**：标题与明文风险提示条；最近结果、上次成功、下次计划、本地保留占用四项状态；“立即备份”主按钮（无目录/无来源时引导到设置）；三张来源卡片（图标、状态点、路径、数量/大小/最近修改、开关）。`pi_default` 仅在检测到时显示为附加卡。运行时显示分阶段进度条、当前文件计数、取消说明（首版不强杀，仅提示）。
@@ -447,6 +456,7 @@ pub trait SecretStore {
 - **恢复**：选择 ZIP → 校验报告（有效/问题列表）→ 选择空目录 → 解压；明确“不会写回原位置、不会覆盖”。显示恢复后手动步骤（`RESTORE.md` 要点）。
 - **设置**：备份内容（含原始记录确认）、本地目录、定时、保留、WebDAV、隐私。保存时按后端 `requires` 依次展示模态确认，再重试保存。WebDAV 密码框只写；已保存时显示占位提示，留空不修改；有“保存密码”“清除密码”“测试连接”。开启 WebDAV 首次确认；允许原始上传需额外二次确认，模态框用醒目文案说明未加密明文与云端可读风险。
 - **日志**：当前日志文件路径、总大小、刷新按钮、最近 500 行等宽滚动区域；只读。
+- **配色主题**：左侧栏底部“配色 / THEME”按钮显示当前主题名与色板，点击打开选择器；五张卡片展示迷你界面预览、主题名、官方/原生标识、说明与官方色点。选中即通过 `set_theme` 保存并应用；`aria-live` 播报成功，失败时恢复原选择并在框内报错。Esc、关闭按钮、点击遮罩或“完成”关闭并还原触发按钮焦点；Tab 在模态内循环，后台滚动锁定。窄屏（≤680px）单列。
 
 ### 11.3 前端状态与可访问性
 
@@ -455,6 +465,7 @@ pub trait SecretStore {
 - 表单标签显式 `for`；按钮有文字或 `aria-label`；状态不只用颜色表达（同时有图标/文字）。异步操作期间禁用重复提交并显示 `aria-busy`。
 - 所有来自后端/文件系统的字符串在插入 HTML 前转义；日志用 `textContent`。
 - 浏览器预览/前端测试可注入 `window.__AI_USAGE_BACKUP_MOCK__` 使用内存数据；正式 Tauri 环境不设置，始终走真实 invoke。
+- 启动前由 `index.html` 内联脚本从 `localStorage["ai-usage-backup-theme"]` 预置 `data-theme`，减少主题闪烁；bootstrap 后以后端 `settings.theme` 为准并回写缓存。`applyTheme` 同步 `color-scheme` 与 `meta[name=theme-color]`。`localStorage` 仅作首帧提示，不替代设置持久化。
 
 ## 12. 错误处理与代码
 
@@ -476,7 +487,7 @@ pub trait SecretStore {
 | `extract` | 正常解压且哈希一致；非空目标拒绝且原文件不变；危险 ZIP 拒绝且目录外无文件；篡改包拒绝；创建权限错误时清理本次部分输出（可行时） |
 | `retention` | 6 份默认保留最新 5；份数/大小同时与分别启用；无限制；最新单独超限保留+warning；别的设备前缀/用户文件/目录/临时文件不动；受保护新包不删；名称非法不匹配 |
 | `backup` | 手动强制新增；定时未变 skipped 不新增；上次失败/部分成功不跳过；目标快照丢失不跳过；指纹变化新增；部分来源失败仍本地成功；WebDAV 失败本地保留并 partial；跳过状态不更新 |
-| `store` | 设置原子保存/加载；确认门禁；历史上限；状态更新；日志滚动且无密码/正文 |
+| `store` | 设置原子保存/加载；确认门禁；历史上限；状态更新；日志滚动且无密码/正文；`theme` 默认 archive、缺省回退、白名单校验、`set_theme` 持久化且不改其他字段 |
 | `schedule` | 频率验证；初始/下次时间（天/小时、跨日）；XML 转义、字段、动作参数；mock 子进程输出解析（不依赖真实 schtasks） |
 | `webdav` | 强制 HTTPS；mock：认证失败、MKCOL、临时 PUT→MOVE、回读、失败清理、远程保留仅删自己、上传失败不清理；raw 门禁；凭据只在 MemorySecretStore；密码不出现在错误消息 |
 | `lock` | 第一把锁成功、第二个句柄失败；释放后可重新获取 |
@@ -485,11 +496,13 @@ pub trait SecretStore {
 
 - `format.test.ts`：字节、日期、状态标签、设备/保留摘要格式化、HTML 转义。
 - `api.test.ts` 或纯函数测试：`requires` 错误解析；mock 数据下 bootstrap/保存确认流程可渲染（轻量 DOM 或抽出的纯状态函数）。
+- `theme.test.ts` / `mock.test.ts`：五套主题目录与官方色值；主题 id 白名单与未知值回退；侧栏简短标签；缓存容错；mock `setTheme` 持久化、非默认主题在设置页保存时保留、非法主题拒绝。
+- 浏览器 QA：五主题全页截图、切换/缓存/设置保留主题、Esc 焦点还原、窄屏单列无横向溢出；对五主题 × 五页面 + 选择器遍历全部可见文本做对比度审计（均 ≥WCAG AA 阈值）。
 - 命令：`pnpm test`、`pnpm typecheck`、`pnpm build`。
 
 ### 13.3 CI 与产物
 
-- `.github/workflows/ci.yml`：push / pull_request / workflow_dispatch；`frontend` job 跑 `pnpm install --frozen-lockfile`、`pnpm test`、`pnpm typecheck`、`pnpm build`；`rust-tests` job 在 `windows-latest` 跑 `cargo fmt --check`（若采用 rustfmt）、`cargo test --manifest-path src-tauri/Cargo.toml`；`windows-build` job 依赖前两者，在干净 checkout 上 `pnpm tauri build --bundles nsis`，打包便携 ZIP，上传 `ai-usage-backup-windows-x64` artifact（含安装器、便携 ZIP、SHA256SUMS）。
+- `.github/workflows/ci.yml`：push / pull_request / workflow_dispatch（仅文档改动不触发）；`frontend` job 跑 `pnpm install --frozen-lockfile`、`pnpm test`、`pnpm typecheck`、`pnpm build`；`rust-tests` job 在 `windows-latest` 跑 `cargo test --manifest-path src-tauri/Cargo.toml`；`windows-build` job 依赖前两者，在干净 checkout 上 `pnpm tauri build --bundles nsis`，打包便携 ZIP，上传 `ai-usage-backup-windows-x64` artifact（含安装器、便携 ZIP、SHA256SUMS）。
 - `.github/workflows/release.yml`：`push.tags: v*` 与 `workflow_dispatch`（输入 tag）；测试后构建并由 `tauri-action` 或 `gh release` 上传 NSIS 与便携 ZIP 到 GitHub Release（草稿可检查后发布）。无签名证书，README 提示 SmartScreen。
 
 ## 14. 实施顺序与风险控制

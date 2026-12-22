@@ -4,6 +4,12 @@
  */
 
 export type SourceKind = "token_monitor" | "pi" | "dsh" | "pi_default";
+export type ThemeId =
+  | "archive"
+  | "catppuccin-latte"
+  | "catppuccin-frappe"
+  | "catppuccin-macchiato"
+  | "catppuccin-mocha";
 export type Trigger = "manual" | "scheduled" | "cli";
 export type HistoryStatus = "success" | "skipped" | "partial_success" | "failed";
 export type TargetKind = "local" | "webdav";
@@ -57,6 +63,8 @@ export interface WebDavSettings {
 /** 持久化设置。绝不包含 WebDAV 密码。 */
 export interface Settings {
   version: number;
+  /** 外观主题；由「配色主题」对话框即时保存，不属于设置表单草稿。 */
+  theme: ThemeId;
   sources: SourceSelection;
   backupDir: string;
   retention: RetentionPolicy;

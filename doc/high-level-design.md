@@ -49,6 +49,7 @@
 | `store.rs` | 原子读写设置/历史/状态、滚动日志、文件锁 | 不记录密码或正文 |
 | `webdav.rs` / `credentials.rs` | P1：HTTPS 客户端、凭据存储、上传/回读/远程清理 | 不把密码写到配置或日志 |
 | `commands.rs` / `cli.rs` | 适配 GUI IPC 与无窗口入口 | 不重复业务逻辑 |
+| `src/theme.ts` / `themes.css` / `theme-ui.css` | 配色主题目录、五套主题令牌、侧栏入口与可访问选择对话框 | 不读写备份数据、不接触凭据 |
 
 ## 3. 数据与存储
 
@@ -170,4 +171,3 @@ GUI 保存设置时调用 `schedule::apply`：
 - 前端（Vitest）：格式化/状态映射、隐私与确认门禁、关键 DTO 处理；`tsc --noEmit`；`vite build`。
 - CI 产物：干净 checkout 的 Windows 构建与 artifact；本地下载后实际启动、备份合成数据、verify/extract 与任务计划实测。
 - 绝不使用真实 `.pi`/`.dsh`/Token Monitor 数据跑测试或删除/覆盖式恢复。
-

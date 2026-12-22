@@ -636,6 +636,7 @@ mod tests {
         drop(conn);
         let settings = Settings {
             version: 1,
+            theme: "archive".to_string(),
             sources: SourceSelection { token_monitor: true, pi: true, dsh: false, pi_default: false },
             backup_dir: root.join("backups").to_string_lossy().to_string(),
             retention: RetentionPolicy::default(),

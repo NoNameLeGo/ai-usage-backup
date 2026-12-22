@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta
       name="description"
       content="AI Usage Backup：本地优先的 AI 用量归档与会话记录备份工具，支持完整性校验与安全恢复。"
@@ -11,12 +11,47 @@
     <meta name="theme-color" content="#17251f" />
     <title>AI Usage Backup</title>
     <link rel="icon" type="image/png" href="/icon.png" />
+    <script>
+      // Apply the cached visual theme before first paint; the saved backend settings remain authoritative.
+      (() => {
+        try {
+          const allowed = ["archive", "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha"];
+          const saved = window.localStorage.getItem("ai-usage-backup-theme");
+          if (allowed.includes(saved)) document.documentElement.dataset.theme = saved;
+        } catch (_) {
+          /* localStorage may be unavailable; the app applies the saved setting after boot. */
+        }
+      })();
+    </script>
     <style>
-      html,
-      body {
-        margin: 0;
+      html {
+        color-scheme: light;
         background: #f3efe6;
         color: #17251f;
+      }
+      html[data-theme="catppuccin-latte"] {
+        background: #e6e9ef;
+        color: #4c4f69;
+      }
+      html[data-theme="catppuccin-frappe"] {
+        color-scheme: dark;
+        background: #303446;
+        color: #c6d0f5;
+      }
+      html[data-theme="catppuccin-macchiato"] {
+        color-scheme: dark;
+        background: #24273a;
+        color: #cad3f5;
+      }
+      html[data-theme="catppuccin-mocha"] {
+        color-scheme: dark;
+        background: #1e1e2e;
+        color: #cdd6f4;
+      }
+      body {
+        margin: 0;
+        background: inherit;
+        color: inherit;
       }
     </style>
   </head>

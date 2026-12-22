@@ -20,6 +20,24 @@
 - [x] 08 WebDAV P1（坚果云优先；真实账号验收待用户）
 - [x] 09 发布工作流、Windows 产物实测与最终审计
 - [x] 10 运行期缺陷修复：失败/部分成功后清除跳过状态；SQLite 指纹忽略 `-shm`；快照 SQLite 时源目录零写入；WebDAV 错误不回显响应正文；本地路径去除 `\\?\` 内部前缀
+- [x] 11 Catppuccin 配色主题（Latte / Frappé / Macchiato / Mocha + 原生档案纸）
+
+## 后续增强：Catppuccin 配色（2026-12-22）
+
+用户请求：“配色能不能加上 https://github.com/catppuccin/catppuccin ？”已保留原生档案纸并新增 Catppuccin 官方四风味；主题只影响界面，不改变备份、保留、隐私门禁或凭据处理。
+
+- **官方色值**：直接读取 `catppuccin/palette` 的 `palette.json`（`catppuccin/catppuccin`，MIT），核对 Latte / Frappé / Macchiato / Mocha 的 base、mantle、crust、surface、overlay、text、subtext 及强调色。色值来源链接与说明写入 README、`src/themes.css` 头注释及主题选择器。
+- **五套主题**：`archive`（默认原生）、`catppuccin-latte`、`catppuccin-frappe`、`catppuccin-macchiato`、`catppuccin-mocha`。Latte 使用官方浅色基底并保留深色书脊；深色主题使用各自官方基底/表面/文字/柔彩强调色。
+- **主题令牌**：将 `styles.css` 中 383 个重复/派生颜色字面量归并为 `--t-*` 主题令牌（fg/bg/border/shadow）；`src/themes.css` 为每套风味提供映射。保留的原档案纸微标签色做了极小幅加深（如 kicker/序号等）以消除原有的 4.3 左右低对比边缘，仍在原暖纸色系内。
+- **可访问性**：Latte 的绿/黄/红等小字号强调色向 Catppuccin `text` 色混色以满足 AA；`--muted/--faint` 采用 subtext1；深色主题的警告按钮/危险按钮/主按钮/步骤节点使用 crust/base 反色文字；滚动条与聚焦策略保持。自动对比度审计覆盖 **5 主题 × 5 页面 + 5 主题选择器 = 30 组**，所有可见正文文本 0 项低于 WCAG AA 阈值（普通文本 ≥4.5，大号 ≥3）。
+- **交互**：侧栏底部新增“配色 / THEME”按钮（显示当前主题简称与四色色点）；点击打开选择器，五张卡片含迷你界面预览、标识、说明和官方色点。选中后调用新命令 `set_theme` 即时保存并应用，成功 `aria-live` 播报，失败恢复原选择并框内报错；Esc/完成/遮罩关闭并还原触发按钮焦点，Tab 圈闭，窄屏单列。启动前以 `localStorage` 主题缓存减少闪烁，bootstrap 后以后端 `settings.theme` 为准；`set_theme` 只写该字段，不改计划任务/密码/备份。
+- **兼容**：`settings.json` 中 `theme` 缺省回退 `archive`；未知主题被 Rust `validate_settings`、`set_theme` 与 mock 拒绝；设置页保存其他字段时显式保留最新主题，避免旧草稿覆盖。
+- **测试**：`pnpm test` **7 个文件、107/107 通过**（新增 theme.test.ts 5 项、mock 主题 2 项、settings-model 主题保留 1 项）；`pnpm typecheck`、`pnpm build` 通过。Rust 新增 `theme_defaults_and_set_theme_persists_without_other_changes` 等测试；Actions 结果见下方“Catppuccin 增强验证”。
+- **浏览器 QA**：真实 Chromium CDP `theme-qa.mjs` 23/23 检查通过（切换五主题、缓存、设置保存保留、Esc 焦点还原、390px 单列无横向溢出、0 console error）；`theme_contrast_audit.mjs` 30 组 0 失败。截图/报告位于 `D:\Vibe-Coding\data\ai-usage-backup\theme-qa`（工作区忽略目录）。
+
+### Catppuccin 增强验证
+
+（CI 与最终 Windows 产物实测结果在推送后填入。）
 
 ## 实际验证证据
 

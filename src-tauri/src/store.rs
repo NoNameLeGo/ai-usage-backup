@@ -1,7 +1,7 @@
 use crate::error::{AppError, AppResult};
 use crate::models::{
     HistoryEntry, HistoryFile, LogsView, SaveSettingsRequest, ScheduleFrequency, ScheduleMeta,
-    ScheduleSettings, Settings, StateFile, WebDavSettings,
+    ScheduleSettings, Settings, StateFile, WebDavSettings, ALLOWED_THEMES,
 };
 use crate::paths::AppPaths;
 use chrono::Utc;
@@ -111,6 +111,9 @@ pub fn validate_settings(settings: &Settings) -> AppResult<()> {
     if settings.version != 1 {
         return Err(AppError::invalid("不支持的设置版本"));
     }
+    if !ALLOWED_THEMES.contains(&settings.theme.as_str()) {
+        return Err(AppError::invalid("不支持的配色主题"));
+    }
     if let Some(limit) = settings.retention.max_count {
         if !(1..=10_000).contains(&limit) {
             return Err(AppError::invalid("最多保留份数必须在 1 到 10000 之间"));
@@ -177,6 +180,18 @@ pub fn apply_settings_request(
     }
     save_settings(paths, &request.settings)?;
     Ok(request.settings.clone())
+}
+
+/// 只更新外观主题并立即保存；不触碰计划任务、凭据或其他设置。
+pub fn set_theme(paths: &AppPaths, theme: &str) -> AppResult<Settings> {
+    if !ALLOWED_THEMES.contains(&theme) {
+        return Err(AppError::invalid("不支持的配色主题"));
+    }
+    let mut settings = load_settings(paths)?;
+    settings.theme = theme.to_string();
+    validate_settings(&settings)?;
+    save_settings(paths, &settings)?;
+    Ok(settings)
 }
 
 pub fn load_history(paths: &AppPaths) -> AppResult<HistoryFile> {
@@ -445,6 +460,37 @@ mod tests {
         request2.confirm_raw_webdav = true;
         apply_settings_request(&p, &request2).unwrap();
         assert!(load_settings(&p).unwrap().webdav.allow_raw_upload);
+    }
+
+    #[test]
+    fn theme_defaults_and_set_theme_persists_without_other_changes() {
+        let temp = tempfile::tempdir().unwrap();
+        let p = paths(&temp);
+        let defaults = load_settings(&p).unwrap();
+        assert_eq!(defaults.theme, "archive");
+        let missing_theme: Settings = serde_json::from_str(r#"{"version":1}"#).unwrap();
+        assert_eq!(missing_theme.theme, "archive");
+
+        let before = Settings {
+            backup_dir: r"D:\Backups\demo".to_string(),
+            ..Settings::default()
+        };
+        save_settings(&p, &before).unwrap();
+        let updated = set_theme(&p, "catppuccin-mocha").unwrap();
+        assert_eq!(updated.theme, "catppuccin-mocha");
+        let saved = load_settings(&p).unwrap();
+        assert_eq!(saved.theme, "catppuccin-mocha");
+        assert_eq!(saved.backup_dir, before.backup_dir);
+        assert_eq!(saved.retention, before.retention);
+        assert_eq!(saved.schedule, before.schedule);
+
+        let error = set_theme(&p, "catppuccin-unknown").unwrap_err();
+        assert_eq!(error.code, "invalid_settings");
+        let mut bad = saved.clone();
+        bad.theme = "solarized".to_string();
+        assert_eq!(validate_settings(&bad).unwrap_err().code, "invalid_settings");
+        // Unknown theme must not overwrite the last valid selection.
+        assert_eq!(load_settings(&p).unwrap().theme, "catppuccin-mocha");
     }
 
     #[test]

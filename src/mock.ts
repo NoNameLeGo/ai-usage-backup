@@ -7,6 +7,7 @@
  */
 import type { BackupApi } from "./api";
 import { DEFAULT_MAX_COUNT, DEFAULT_MAX_TOTAL_BYTES, selectionValue, syncSourcesWithSettings } from "./settings-model";
+import { isThemeId } from "./theme";
 import type {
   BackupProgress,
   BackupStage,
@@ -31,6 +32,7 @@ import type {
   TargetOutcome,
   TargetStatus,
   Trigger,
+  ThemeId,
   VerificationReport,
   WebDavTestReport,
   WebDavTestRequest,
@@ -198,6 +200,7 @@ function demoDefaults(fresh: boolean): Settings {
   if (fresh) {
     return {
       version: 1,
+      theme: "archive",
       sources: { tokenMonitor: true, pi: false, dsh: false, piDefault: false },
       backupDir: "",
       retention: { maxCount: DEFAULT_MAX_COUNT, maxTotalBytes: DEFAULT_MAX_TOTAL_BYTES },
@@ -208,6 +211,7 @@ function demoDefaults(fresh: boolean): Settings {
   }
   return {
     version: 1,
+    theme: "archive",
     sources: { tokenMonitor: true, pi: false, dsh: false, piDefault: false },
     backupDir: DEMO_BACKUP_DIR,
     retention: { maxCount: DEFAULT_MAX_COUNT, maxTotalBytes: DEFAULT_MAX_TOTAL_BYTES },
@@ -742,6 +746,9 @@ export function createMockApi(options: MockOptions = {}): BackupApi {
         fail("invalid_settings", "设置格式无效，请刷新后重试。");
       }
       next.version = 1;
+      if (!isThemeId(next.theme)) {
+        fail("invalid_settings", "不支持的配色主题。请从设置中重新选择。");
+      }
       const retention = next.retention;
       if (
         retention.maxCount !== null &&
@@ -832,6 +839,14 @@ export function createMockApi(options: MockOptions = {}): BackupApi {
       };
       warnings = [];
       return clone({ settings, schedule, warnings });
+    },
+
+    async setTheme(theme: ThemeId): Promise<Settings> {
+      if (!isThemeId(theme)) {
+        fail("invalid_settings", "不支持的配色主题。请从设置中重新选择。");
+      }
+      settings = { ...settings, theme };
+      return clone(settings);
     },
 
     async runBackup(): Promise<HistoryEntry> {

@@ -29,6 +29,7 @@ pub fn run() {
             commands::bootstrap,
             commands::detect_sources,
             commands::save_settings,
+            commands::set_theme,
             commands::run_backup,
             commands::pick_folder,
             commands::pick_zip_file,

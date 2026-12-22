@@ -247,6 +247,7 @@ export function draftToSettings(draft: SettingsDraft, saved: Settings): Settings
 
   return {
     version: saved.version ?? 1,
+    theme: saved.theme ?? "archive",
     sources: {
       tokenMonitor: draft.sources.tokenMonitor,
       pi: draft.sources.pi,

@@ -7,6 +7,13 @@ pub const DEFAULT_MAX_COUNT: u32 = 5;
 pub const DEFAULT_MAX_TOTAL_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 pub const DEFAULT_WEBDAV_URL: &str = "https://dav.jianguoyun.com/dav/";
 pub const DEFAULT_REMOTE_DIR: &str = "ai-usage-backup";
+pub const ALLOWED_THEMES: [&str; 5] = [
+    "archive",
+    "catppuccin-latte",
+    "catppuccin-frappe",
+    "catppuccin-macchiato",
+    "catppuccin-mocha",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
@@ -131,6 +138,8 @@ impl Default for WebDavSettings {
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub version: u32,
+    #[serde(default = "default_theme")]
+    pub theme: String,
     pub sources: SourceSelection,
     pub backup_dir: String,
     pub retention: RetentionPolicy,
@@ -139,10 +148,15 @@ pub struct Settings {
     pub hide_hostname: bool,
 }
 
+fn default_theme() -> String {
+    "archive".to_string()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             version: 1,
+            theme: default_theme(),
             sources: SourceSelection::default(),
             backup_dir: String::new(),
             retention: RetentionPolicy::default(),

@@ -7,6 +7,7 @@ import type { SaveSettingsRequest, SaveSettingsResult, Settings } from "./types"
 
 const settings: Settings = {
   version: 1,
+  theme: "archive",
   sources: { tokenMonitor: true, pi: true, dsh: false, piDefault: false },
   backupDir: "D:\\Backups\\demo",
   retention: { maxCount: 5, maxTotalBytes: 5 * 1024 ** 3 },

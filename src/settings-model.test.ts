@@ -19,6 +19,7 @@ import type { Bootstrap, SaveSettingsResult, Settings, SourceDescriptor } from "
 
 const baseSettings: Settings = {
   version: 1,
+  theme: "archive",
   sources: { tokenMonitor: true, pi: false, dsh: false, piDefault: false },
   backupDir: "D:\\Backups\\ai-usage-backup-demo",
   retention: { maxCount: 5, maxTotalBytes: 5 * 1024 ** 3 },
@@ -66,6 +67,14 @@ describe("draftFromSettings / draftToSettings", () => {
     expect(validateDraft(draft).ok).toBe(true);
   });
 
+  it("草稿不编辑外观，但保存设置时必须保留已选的非默认主题", () => {
+    const saved: Settings = { ...cloneSettings(baseSettings), theme: "catppuccin-mocha" };
+    const draft = draftFromSettings(saved);
+    expect(draftToSettings(draft, saved).theme).toBe("catppuccin-mocha");
+    expect(draftToSettings(draft, baseSettings).theme).toBe("archive");
+    expect("theme" in draft).toBe(false);
+  });
+
   it("不限保留时关闭对应开关；重新开启时保留输入值", () => {
     const saved: Settings = { ...cloneSettings(baseSettings), retention: { maxCount: null, maxTotalBytes: null } };
     const draft = draftFromSettings(saved);
@@ -104,6 +113,7 @@ describe("draftFromSettings / draftToSettings", () => {
   it("every_hours 与全部高级选项往返一致", () => {
     const custom: Settings = {
       version: 1,
+      theme: "archive",
       sources: { tokenMonitor: true, pi: true, dsh: true, piDefault: false },
       backupDir: "D:\\Backups\\custom",
       retention: { maxCount: 12, maxTotalBytes: null },

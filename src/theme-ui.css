@@ -1,0 +1,433 @@
+/* ==========================================================================
+   Theme picker and rail trigger (uses palette tokens from themes.css)
+   ========================================================================== */
+
+.rail-theme {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 9px 10px;
+  border: 1px solid var(--rail-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--rail-ink) 5%, transparent);
+  color: var(--rail-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.rail-theme:hover {
+  border-color: color-mix(in srgb, var(--rail-gold) 45%, var(--rail-line));
+  background: color-mix(in srgb, var(--rail-ink) 10%, transparent);
+}
+
+.rail-theme:focus-visible {
+  outline: 2px solid var(--rail-gold);
+  outline-offset: 2px;
+}
+
+.rail-theme-swatches {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, 10px);
+  gap: 3px;
+  padding: 4px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.rail-theme-swatches i {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.rail-theme-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rail-theme-kicker {
+  color: var(--rail-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.35;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.rail-theme-name {
+  overflow: hidden;
+  color: var(--rail-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-theme-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--rail-gold);
+}
+
+.theme-overlay.is-busy {
+  cursor: progress;
+}
+
+.theme-dialog {
+  max-width: 720px;
+  padding: 24px 26px 20px;
+}
+
+.theme-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.theme-dialog-head .dialog-top {
+  margin-bottom: 10px;
+}
+
+.theme-dialog-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-top: -2px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper-panel);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.theme-dialog-close:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--paper-raised);
+  color: var(--ink);
+}
+
+.theme-dialog-close:disabled {
+  opacity: 0.45;
+  cursor: progress;
+}
+
+.theme-dialog-desc {
+  max-width: 610px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.theme-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.theme-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 11px;
+  align-items: stretch;
+  min-height: 112px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-panel);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.theme-option:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.theme-option:hover {
+  border-color: var(--line-strong);
+  background: var(--paper-raised);
+}
+
+.theme-option:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.theme-option.is-selected {
+  border-color: var(--moss-text);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--moss-text) 18%, transparent);
+}
+
+.theme-option:has(input:disabled) {
+  cursor: progress;
+  opacity: 0.82;
+}
+
+.theme-mini {
+  position: relative;
+  display: flex;
+  min-height: 92px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--pv-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pv-text) 18%, transparent);
+}
+
+.theme-mini-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 27px;
+  padding: 13px 6px;
+  background: var(--pv-rail);
+}
+
+.theme-mini-rail-row {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.theme-mini-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 10px;
+  background: var(--pv-bg);
+}
+
+.theme-mini-line {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pv-text) 68%, transparent);
+}
+
+.theme-mini-line--title {
+  width: 76%;
+  height: 7px;
+  background: var(--pv-text);
+}
+
+.theme-mini-line--short {
+  width: 52%;
+  opacity: 0.62;
+}
+
+.theme-mini-chips {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.theme-mini-chip {
+  display: block;
+  width: 19px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.theme-mini-chip--primary {
+  background: var(--pv-accent);
+}
+
+.theme-mini-chip--warm {
+  background: var(--pv-accent2);
+}
+
+.theme-mini-chip--panel {
+  border: 1px solid color-mix(in srgb, var(--pv-text) 25%, transparent);
+  background: var(--pv-panel);
+}
+
+.theme-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.theme-option-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  padding-right: 22px;
+}
+
+.theme-option-name {
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.theme-option-kind {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--moss-line);
+  border-radius: 999px;
+  background: var(--moss-soft);
+  color: var(--moss-text);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.theme-option-kind--dark {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.theme-option-note {
+  color: var(--muted);
+  font-size: 10.8px;
+  line-height: 1.62;
+}
+
+.theme-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.theme-swatch {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 50%;
+}
+
+.theme-swatch--base {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.theme-option-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--moss);
+  color: var(--paper-raised);
+  opacity: 0;
+  transform: scale(0.65);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.theme-option.is-selected .theme-option-check {
+  opacity: 1;
+  transform: none;
+}
+
+.theme-dialog-status {
+  min-height: 18px;
+  margin-top: 10px;
+  color: var(--moss-text);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.theme-dialog-error {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--vermilion-line);
+  border-radius: 8px;
+  background: var(--vermilion-soft);
+  color: var(--vermilion-ink);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.theme-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.theme-attribution {
+  max-width: 470px;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.theme-done {
+  flex: none;
+  min-width: 86px;
+}
+
+@media (max-width: 680px) {
+  .theme-dialog {
+    padding: 20px 16px 16px;
+  }
+
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .theme-option:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+
+  .theme-option {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+
+  .theme-dialog-footer {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-option-check,
+  .theme-option,
+  .rail-theme {
+    transition: none;
+  }
+}

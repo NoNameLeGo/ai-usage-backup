@@ -15,6 +15,7 @@
 - **每次完整快照**：一个标准 ZIP，包含 `manifest.json`、`checksums.sha256`、`RESTORE.md` 与白名单负载；不做增量链。
 - **手动与定时**：手动始终生成新快照；定时内容未变记 `skipped`，上次失败或部分成功绝不跳过。Windows 任务计划程序无窗口调用 `--run-scheduled`，单实例锁，错过计划只补一次。
 - **保留策略**：默认最多 5 份且总大小 5 GB，可同时、单独或都不启用；新包成功且校验通过后才清理最旧的**本工具本设备**归档；最新一份超限时保留并警告；其他文件永不触碰。
+- **配色主题**：保留原生“档案纸”暖纸墨绿配色，另内置 **Catppuccin** 官方四套风味 —— Latte、Frappé、Macchiato、Mocha。侧栏底部“配色 / THEME”入口可即时切换并保存。
 - **校验与恢复**：校验 ZIP、清单、文件集合与 SHA-256；只向空目录安全解压，拒绝路径穿越与覆盖；附手动恢复说明，不自动写回原位置。
 - **WebDAV（P1，紧随首版）**：坚果云优先，应用专用密码进 Windows 凭据管理器；HTTPS 校验证书，临时名上传 → MOVE → 回读 SHA-256，远程独立保留。原始记录默认禁止上传，显式开启需二次确认。
 
@@ -65,6 +66,22 @@ WebView2：Windows 11 通常自带；若缺少，Tauri/NSIS 会按默认策略�
 2. 在概览点“立即备份”。进度依次显示扫描、暂存、打包、校验、上传（如启用）与清理。
 3. 在“历史”查看结果、范围、校验标记、位置与清理明细；在“恢复”选择 ZIP，先校验，再解压到空目录。
 4. 定时默认关闭。设置里启用时预设“每天 09:00”；保存后注册当前用户任务 `AI Usage Backup`，调用同一程序的 `--run-scheduled`，无窗口、无常驻进程。
+
+### 切换配色主题
+
+左侧栏底部有“配色 / THEME”按钮，点击后打开主题选择器。共五套：
+
+| 主题 | 类型 | 说明 |
+|---|---|---|
+| 档案纸 | 原生 | 暖纸、墨绿、琥珀；保持原有视觉语言 |
+| Catppuccin Latte | 官方浅色 | 冷雾浅色基底，保留深色书脊以维持导航对比度 |
+| Catppuccin Frappé | 官方深色 | 低饱和雾蓝、灰绿与奶油金 |
+| Catppuccin Macchiato | 官方深色 | 暮蓝基底与柔彩强调色 |
+| Catppuccin Mocha | 官方深色 | 深邃靛墨与柔彩强调色 |
+
+选中即应用并保存到设置（`settings.json` 的 `theme` 字段），重启后仍生效；右上角“完成”、Esc 或点击遮罩关闭并还原焦点。主题只影响界面配色，不会改变备份、保留、隐私门禁或任何归档数据。
+
+Catppuccin 色值取自官方仓库 [catppuccin/catppuccin](https://github.com/catppuccin/catppuccin) 与 [catppuccin/palette](https://github.com/catppuccin/palette/blob/main/palette.json)（MIT）。界面中的强调色与提示文字在官方色值基础上做了混色与对比度适配，确保小字号文本在浅色/深色风味下均保持可读；具体令牌见 [`src/themes.css`](src/themes.css)。
 
 ### 手动恢复
 

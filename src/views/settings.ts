@@ -780,7 +780,8 @@ export function mountSettings(root: HTMLElement, ctx: AppContext): () => void {
       ctx.toast("error", "请先修正标红的字段，然后再保存。");
       return;
     }
-    const settings = draftToSettings(draft, saved);
+    // 配色主题由独立选择器即时保存；不能用本页打开时捕获的旧主题覆盖它。
+    const settings = { ...draftToSettings(draft, saved), theme: ctx.getBootstrap().settings.theme };
     saving = true;
     render("settings-save");
     try {

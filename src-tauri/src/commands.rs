@@ -11,7 +11,8 @@ use crate::retention;
 use crate::schedule::{apply_schedule, reconcile_schedule};
 use crate::sources::{descriptor_from_scan, detect_sources as detect_sources_core};
 use crate::store::{
-    apply_settings_request, load_history, load_settings, read_logs as read_logs_core, Logger,
+    apply_settings_request, load_history, load_settings, read_logs as read_logs_core, set_theme as set_theme_core,
+    Logger,
 };
 use crate::verify::{extract_snapshot as extract_core, verify_snapshot as verify_snapshot_core};
 use crate::webdav;
@@ -132,6 +133,13 @@ pub fn save_settings(
         schedule,
         warnings,
     })
+}
+
+#[tauri::command]
+pub fn set_theme(state: tauri::State<'_, AppState>, theme: String) -> AppResult<Settings> {
+    let settings = set_theme_core(&state.paths, &theme)?;
+    Logger::for_paths(&state.paths).info("theme_changed", &format!("theme={}", settings.theme));
+    Ok(settings)
 }
 
 #[tauri::command]

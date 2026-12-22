@@ -661,6 +661,7 @@ mod tests {
     fn settings_for() -> crate::models::Settings {
         crate::models::Settings {
             version: 1,
+            theme: "archive".to_string(),
             sources: SourceSelection { token_monitor: true, pi: true, dsh: true, pi_default: false },
             backup_dir: String::new(),
             retention: RetentionPolicy::default(),

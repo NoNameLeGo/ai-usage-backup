@@ -681,3 +681,35 @@ describe("WebDAV 密码只写与连接测试（演示）", () => {
     expect(withSaved.ok).toBe(true);
   });
 });
+
+describe("mock 外观主题持久化", () => {
+  it("默认档案纸，setTheme 只改主题并保留其他设置与历史", async () => {
+    const api = newApi();
+    const before = await api.bootstrap();
+    expect(before.settings.theme).toBe("archive");
+
+    const updated = await api.setTheme("catppuccin-mocha");
+    expect(updated.theme).toBe("catppuccin-mocha");
+    expect(updated.backupDir).toBe(before.settings.backupDir);
+    expect(updated.sources).toEqual(before.settings.sources);
+    expect(updated.webdav).toEqual(before.settings.webdav);
+    const after = await api.bootstrap();
+    expect(after.settings.theme).toBe("catppuccin-mocha");
+    expect(after.history).toEqual(before.history);
+    expect(after.schedule).toEqual(before.schedule);
+
+    const draft = clone(updated);
+    draft.hideHostname = !draft.hideHostname;
+    const saved = await api.saveSettings(request(draft));
+    expect(saved.settings.theme).toBe("catppuccin-mocha");
+    expect(saved.settings.hideHostname).toBe(draft.hideHostname);
+  });
+
+  it("非法主题名称被拒绝且不覆盖当前主题", async () => {
+    const api = newApi();
+    await api.setTheme("catppuccin-latte");
+    const unsafe = api.setTheme as unknown as (theme: string) => Promise<Settings>;
+    await expect(unsafe("catppuccin-neon")).rejects.toMatchObject({ code: "invalid_settings" });
+    expect((await api.bootstrap()).settings.theme).toBe("catppuccin-latte");
+  });
+});

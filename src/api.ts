@@ -19,7 +19,9 @@ import type {
   LogsView,
   SaveSettingsRequest,
   SaveSettingsResult,
+  Settings,
   SourceDescriptor,
+  ThemeId,
   VerificationReport,
   WebDavTestReport,
   WebDavTestRequest,
@@ -33,6 +35,7 @@ export interface BackupApi {
   bootstrap(): Promise<Bootstrap>;
   detectSources(): Promise<SourceDescriptor[]>;
   saveSettings(request: SaveSettingsRequest): Promise<SaveSettingsResult>;
+  setTheme(theme: ThemeId): Promise<Settings>;
   runBackup(): Promise<HistoryEntry>;
   pickFolder(title?: string): Promise<string | null>;
   pickZipFile(): Promise<string | null>;
@@ -78,6 +81,9 @@ export function createTauriApi(): BackupApi {
     },
     saveSettings(request: SaveSettingsRequest) {
       return invoke<SaveSettingsResult>("save_settings", { request });
+    },
+    setTheme(theme: ThemeId) {
+      return invoke<Settings>("set_theme", { theme });
     },
     runBackup() {
       return invoke<HistoryEntry>("run_backup");

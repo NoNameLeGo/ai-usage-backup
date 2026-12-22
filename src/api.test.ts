@@ -29,6 +29,7 @@ const emptySelection = { tokenMonitor: true, pi: false, dsh: false, piDefault: f
 
 const settings: Settings = {
   version: 1,
+  theme: "archive",
   sources: emptySelection,
   backupDir: "D:\\Backups\\demo",
   retention: { maxCount: 5, maxTotalBytes: 5 * 1024 ** 3 },
@@ -79,6 +80,10 @@ describe("Tauri 命令封装（真实 invoke，不经 mock 回退）", () => {
     mocks.invoke.mockResolvedValueOnce(true);
     await expect(api.clearWebdavPassword()).resolves.toBe(true);
     expect(mocks.invoke).toHaveBeenLastCalledWith("clear_webdav_password");
+
+    mocks.invoke.mockResolvedValueOnce({ ...settings, theme: "catppuccin-mocha" });
+    await expect(api.setTheme("catppuccin-mocha")).resolves.toMatchObject({ theme: "catppuccin-mocha" });
+    expect(mocks.invoke).toHaveBeenLastCalledWith("set_theme", { theme: "catppuccin-mocha" });
   });
 
   it("save_settings 以 { request } 传参，保留三个确认位且不夹带其他字段", async () => {

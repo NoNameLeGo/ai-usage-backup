@@ -43,7 +43,7 @@ pnpm tauri build --bundles nsis
 
 ## 项目架构
 
-- `src/`：Vanilla TypeScript + Vite 的简体中文 GUI；`api.ts` 封装 Tauri invoke/event，`types.ts` 与 Rust DTO 对齐，`format.ts` 放纯函数，`styles.css` 为设计系统。
+- `src/`：Vanilla TypeScript + Vite 的简体中文 GUI；`api.ts` 封装 Tauri invoke/event，`types.ts` 与 Rust DTO 对齐，`format.ts` 放纯函数，`styles.css` 为设计系统，`themes.css` 为官方 Catppuccin 四风味的颜色令牌覆盖，`theme.ts`/`theme-ui.css` 为配色选择器与侧栏入口。新增配色请优先使用已有语义变量或 `--t-*` 令牌，不要在各组件里另写硬编码颜色。
 - `src-tauri/src/`：Rust 核心库。`sources.rs` 路径/白名单/指纹；`snapshot.rs` 暂存与流式 ZIP；`verify.rs` 校验与安全解压；`retention.rs` 保留；`backup.rs` 编排；`targets.rs`/`webdav.rs` 目标；`schedule.rs` Windows 计划任务；`store.rs` 持久化/日志/锁；`commands.rs`/`cli.rs` 入口。
 - `doc/`：已确认提案、架构、详细契约、任务与进度；实现以 `doc/detailed-design.md` 为准。
 - `.github/workflows/`：CI 测试/Windows 构建/artifact；tag 与手动发布。

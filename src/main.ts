@@ -1,4 +1,6 @@
+import "./themes.css";
 import "./styles.css";
+import "./theme-ui.css";
 
 import { createApi } from "./api";
 import type { AppContext, NavigateOptions, ViewMount } from "./context";
@@ -6,7 +8,8 @@ import { normalizeError } from "./errors";
 import { escapeHtml, formatBytes } from "./format";
 import { icon } from "./icons";
 import { showToast } from "./toast";
-import type { AppError, BackupState, Bootstrap, PageId, ToastKind } from "./types";
+import { applyTheme, cachedTheme, openThemePicker, themeById, themeTriggerHtml } from "./theme";
+import type { AppError, BackupState, Bootstrap, PageId, ThemeId, ToastKind } from "./types";
 import { APP_VERSION } from "./version";
 import { mountHistory } from "./views/history";
 import { mountLogs } from "./views/logs";
@@ -66,6 +69,39 @@ let navigating = false;
 let backupState: BackupState = { running: false, progress: null, error: null };
 const backupListeners = new Set<(state: BackupState) => void>();
 
+applyTheme(cachedTheme(), { cache: false });
+
+function currentTheme() {
+  return themeById(bootstrap?.settings.theme ?? cachedTheme());
+}
+
+function paintThemeTrigger(): void {
+  const trigger = document.querySelector<HTMLButtonElement>("#theme-trigger");
+  if (!trigger) return;
+  const theme = currentTheme();
+  trigger.innerHTML = themeTriggerHtml(theme);
+  trigger.title = `当前配色：${theme.name}`;
+  trigger.setAttribute("aria-label", `配色主题：${theme.name}。点击切换主题`);
+}
+
+async function chooseTheme(theme: ThemeId): Promise<void> {
+  const updated = await api.setTheme(theme);
+  if (!bootstrap) return;
+  bootstrap = { ...bootstrap, settings: updated };
+  applyTheme(updated.theme);
+  paintThemeTrigger();
+  toast("success", `已应用配色：${themeById(updated.theme).name}`);
+}
+
+function openThemeDialog(): void {
+  if (!bootstrap) return;
+  document.querySelector<HTMLButtonElement>("#theme-trigger")?.focus({ preventScroll: true });
+  openThemePicker({
+    current: currentTheme().id,
+    onSelect: chooseTheme,
+  });
+}
+
 function notifyBackup(): void {
   for (const listener of [...backupListeners]) {
     try {
@@ -105,6 +141,8 @@ async function startBackup(): Promise<void> {
   let refreshError: AppError | null = null;
   try {
     bootstrap = await api.bootstrap();
+    applyTheme(bootstrap.settings.theme);
+    paintThemeTrigger();
   } catch (raw) {
     refreshError = normalizeError(raw);
   }
@@ -143,6 +181,8 @@ async function startBackup(): Promise<void> {
 async function reloadBootstrap(): Promise<Bootstrap> {
   const next = await api.bootstrap();
   bootstrap = next;
+  applyTheme(next.settings.theme);
+  paintThemeTrigger();
   return next;
 }
 
@@ -292,6 +332,7 @@ function renderShell(): void {
     `</nav>` +
     `<div class="rail-spacer"></div>` +
     `<div class="rail-foot">` +
+    `<button type="button" class="rail-theme" id="theme-trigger" aria-haspopup="dialog"></button>` +
     `<div class="rail-privacy">${icon("lock", 15)}<p>数据只保存在你选择的目录。<br>明文备份，请妥善保管。</p></div>` +
     `<p class="rail-version">${demo ? "演示模式 · " : ""}v${escapeHtml(version)} <span aria-hidden="true">·</span> 本地离线</p>` +
     `</div>` +
@@ -303,6 +344,8 @@ function renderShell(): void {
     `</div>`;
 
   viewHost = document.getElementById("view");
+  paintThemeTrigger();
+  appEl.querySelector<HTMLButtonElement>("#theme-trigger")?.addEventListener("click", openThemeDialog);
   const navEl = appEl.querySelector<HTMLElement>(".rail-nav");
   navEl?.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
@@ -355,6 +398,8 @@ async function boot(): Promise<void> {
   renderBoot();
   try {
     bootstrap = await api.bootstrap();
+    applyTheme(bootstrap.settings.theme);
+    paintThemeTrigger();
   } catch (raw) {
     renderBootError(normalizeError(raw));
     return;
