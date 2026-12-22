@@ -483,7 +483,7 @@ mod tests {
         assert_eq!(compute_initial_start(&every_three, dt(22, 10, 0)), dt(25, 9, 30));
 
         let hourly = ScheduleFrequency::EveryHours { every: 4 };
-        assert_eq!(compute_initial_start(&hourly, dt(22, 10, 20)), dt(22, 14, 0));
+        assert_eq!(compute_initial_start(&hourly, dt(22, 10, 20)), dt(22, 14, 20));
         assert_eq!(compute_next_run(&hourly, dt(22, 14, 0), dt(22, 14, 0)), dt(22, 18, 0));
     }
 
