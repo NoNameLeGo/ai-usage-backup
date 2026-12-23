@@ -40,6 +40,19 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Verify changelog and release notes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { '${{ inputs.tag }}' }
+          if (-not $tag) { throw 'Release tag is required' }
+          $version = $tag -replace '^v', ''
+          $notes = "doc/release-notes/$tag.md"
+          if (-not (Test-Path $notes)) { throw "Release notes not found: $notes" }
+          if (-not (Select-String -Path CHANGELOG.md -SimpleMatch "## [$version]" -Quiet)) {
+            throw "CHANGELOG.md is missing an entry for $version"
+          }
+          Write-Host "OK: $tag -> $notes; CHANGELOG.md has ## [$version]"
 
   release:
     name: Build and publish Windows release
@@ -90,12 +103,21 @@ jobs:
           $tag = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { '${{ inputs.tag }}' }
           if (-not $tag) { throw 'Release tag is required' }
           "tag=$tag" >> $env:GITHUB_OUTPUT
+      - name: Select release notes
+        id: notes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = "doc/release-notes/${{ steps.meta.outputs.tag }}.md"
+          if (-not (Test-Path $path)) { throw "Release notes not found: $path" }
+          "path=$path" >> $env:GITHUB_OUTPUT
+          Write-Host "Using release notes: $path"
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: AI Usage Backup ${{ steps.meta.outputs.tag }}
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.path }}
           draft: ${{ github.event_name == 'workflow_dispatch' }}
           prerelease: false
           files: |

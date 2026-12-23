@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/NoNameLeGo/ai-usage-backup/actions/workflows/ci.yml/badge.svg)](https://github.com/NoNameLeGo/ai-usage-backup/actions/workflows/ci.yml)
 
-**状态：0.1.0 首版已实现，并通过 Windows Actions 构建与合成数据桌面烟测。** 需求、架构、数据契约与任务拆分见 [`doc/`](doc/)；实际完成情况、验证证据、未验证项与路线图以 [`doc/tasks/progress.md`](doc/tasks/progress.md) 为准。
+**状态：0.1.0 首个公开版本已发布（2026-12-23）。** 最新产物见 [GitHub Releases](https://github.com/NoNameLeGo/ai-usage-backup/releases)，版本变更见 [`CHANGELOG.md`](CHANGELOG.md)。需求、架构、数据契约与任务拆分见 [`doc/`](doc/)；实际完成情况、验证证据、未验证项与路线图以 [`doc/tasks/progress.md`](doc/tasks/progress.md) 为准。
 
 ## 它做什么
 
@@ -38,9 +38,15 @@
 | Pi 附加默认根 | 环境变量覆盖生效且默认目录仍存在时额外列出，默认不勾选 | 同上，单独归入 `sources/pi-default/sessions/` |
 | dsh | `DSH_HOME` 非空 → `<DSH_HOME>\sessions`；否则 `%USERPROFILE%\.dsh\sessions` | 文件名匹配 `^session(?:\.v\d+)?\.jsonl(?:\.zstd)?$` 的普通文件；多个版本/编码全部保留 |
 
-## 下载与安装（GitHub Actions 产物）
+## 下载与安装
 
-本项目不在本机安装 Rust/Go 工具链，正式 Windows 包由 GitHub Actions 从干净 checkout 构建。
+### 正式发布版（推荐）
+
+到 [GitHub Releases](https://github.com/NoNameLeGo/ai-usage-backup/releases) 下载最新版本（当前 `v0.1.0`）的附件：便携 ZIP、NSIS 安装器与 `SHA256SUMS.txt`。每个版本的更新内容、已知限制与校验方法见对应 Release 正文；完整历史见 [`CHANGELOG.md`](CHANGELOG.md)。
+
+### 最新开发构建（GitHub Actions 产物）
+
+本项目不在本机安装 Rust/Go 工具链，Windows 包由 GitHub Actions 从干净 checkout 构建。`main` 上的构建通常对应尚未发版的改动：
 
 1. 打开 [Actions · CI](https://github.com/NoNameLeGo/ai-usage-backup/actions/workflows/ci.yml)，选择最新的 `main` 成功运行。
 2. 在 run 页面底部 **Artifacts** 下载 `ai-usage-backup-windows-x64`。也可用 GitHub CLI：
@@ -134,6 +140,8 @@ CI 在 `windows-latest` 执行以上 Rust 测试、前端检查与 NSIS 构建�
 
 ## 项目文档
 
+- [`CHANGELOG.md`](CHANGELOG.md)：版本变更记录（Keep a Changelog 格式）。
+- [`doc/release-notes/`](doc/release-notes/)：各版本 GitHub Release 正文，发布工作流按 tag 选用。
 - [`doc/proposal.md`](doc/proposal.md)：已确认需求、范围、验收与风险。
 - [`doc/high-level-design.md`](doc/high-level-design.md)：架构、模块、数据流、取舍。
 - [`doc/detailed-design.md`](doc/detailed-design.md)：字段契约、算法、错误码、GUI 与测试计划。
