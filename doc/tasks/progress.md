@@ -2,9 +2,11 @@
 
 ## 当前状态
 
-**首版 0.1.0 已实现并通过 Windows Actions 构建、Rust 单元测试、前端测试与合成数据桌面实测。随后加入 Catppuccin 官方四风味配色增强，也已完成 CI 与真实 Windows Tauri 产物验证。**
+**0.1.0 已公开发布（2026-12-23）：功能范围全部完成，通过 Windows Actions 构建、Rust 单元测试、前端测试与合成数据桌面实测，并从 Draft 转为 Latest。**
 
 最终代码提交：`4c18fe9`（Catppuccin 配色增强 + WebDAV MOVE 回退清理稳健性修复）；其 CI 与产物实测见“Catppuccin 增强验证”。
+
+发布文档提交：`d23ceaf`（新增 `CHANGELOG.md`、`doc/release-notes/v0.1.0.md`、README 发布入口，以及 release.yml 的版本化正文与发布前校验）；发布工作流加固：`6e20cf0`（发布后显式 `gh release edit --notes-file` 同步正文）。公开 Release：<https://github.com/NoNameLeGo/ai-usage-backup/releases/tag/v0.1.0>。
 
 已确认决策：Tauri 2；目录 `D:\Vibe-Coding\ai-usage-backup`；公开仓库 `NoNameLeGo/ai-usage-backup`；WebDAV 为紧随首版的 P1，已实现并有 mock 自动测试；默认定时关闭、预设每天一次；首版 ZIP 不加密但界面/文档明确告警。
 
@@ -21,6 +23,25 @@
 - [x] 09 发布工作流、Windows 产物实测与最终审计
 - [x] 10 运行期缺陷修复：失败/部分成功后清除跳过状态；SQLite 指纹忽略 `-shm`；快照 SQLite 时源目录零写入；WebDAV 错误不回显响应正文；本地路径去除 `\\?\` 内部前缀
 - [x] 11 Catppuccin 配色主题（Latte / Frappé / Macchiato / Mocha + 原生档案纸）
+- [x] 12 发布 v0.1.0：CHANGELOG、人工 Release 说明、发布工作流版本化正文与公开发布
+
+## v0.1.0 公开发布（2026-12-23）
+
+用户确认“做完了就发 0.1.0”。核对 01–12 全部完成、本地测试与各自 CI 通过后，将 0.1.0 草稿发布为 Latest。
+
+- **发布说明风格**：参考本地 `torrent-search-app`（release.yml 组装正文并追加 `docs/RELEASE_ARTIFACTS.md`）、`dsh-stock-pet`（Keep a Changelog + 中文发布说明：定位、警告、下载、能力表、分类变更、限制）以及 `jp-media-viewer` / `nomedia-scan` 的简短中文更新说明。
+- **新增 `CHANGELOG.md`**：Keep a Changelog 格式；`[0.1.0] - 2026-12-23` 记录备份与来源、校验 / 恢复 / WebDAV、GUI / 主题、CLI / 工程、修复、安全与已知限制；`[Unreleased]` 暂空。
+- **新增 `doc/release-notes/v0.1.0.md`**：人工撰写的 GitHub Release 正文（明文 ZIP 警告、下载与安装 / 校验、能力表、变更清单、已知限制与验证边界、反馈入口），约 3.9k 字符。
+- **工作流**：`release.yml` verify job 增加 “Verify changelog and release notes”（tag 匹配 `v*`；检查 `CHANGELOG.md` 含 `## [<version>]` 且 `doc/release-notes/<tag>.md` 存在）；release job 用 `body_path` 指向版本化说明；发布后显式 `gh release edit --notes-file` 同步。
+- **本地验证**：`pnpm test` 7 文件 107/107；`pnpm typecheck` 退出码 0；`pnpm build` 成功（28 modules）；PowerShell 模拟发布前校验通过；PyYAML 解析 release.yml 通过。
+- **main CI**：run [51270706704](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/51270706704)（`d23ceaf`）成功；run [51272736810](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/51272736810)（`6e20cf0`）成功。
+- **Release 工作流**：推送 annotated tag `v0.1.0`（`01f6c87` → `d23ceaf`）触发 run [51271561424](https://github.com/NoNameLeGo/ai-usage-backup/actions/runs/51271561424)；Verify before release（含 changelog / notes 校验）与 Build and publish Windows release 均成功；`publishedAt=2026-12-23T07:06:08Z`（北京时间 15:06:08），`isDraft=false`、`isPrerelease=false`、Latest。
+- **遇到并修复**：softprops/action-gh-release@v2 在“同 tag 已存在旧草稿”时先创建新 release，随后改回复用旧草稿并删除新草稿，日志报成功但旧草稿正文仍是 80 字符的自动生成 `Full Changelog`；随后用 `gh release edit v0.1.0 --notes-file doc/release-notes/v0.1.0.md` 写入人工说明并核对正文与本地文件一致；工作流新增 `Sync release notes` 步骤（与手工命令相同），由提交 `6e20cf0` 的 CI 验证 YAML / 前端 / Rust，未再次触发发布产物重建。
+- **公开资产复核**（`gh release download v0.1.0` 到临时目录）：
+  - `ai-usage-backup-windows-x64-portable.zip`：5,706,596 B，SHA-256 `2943f76d5ff216c301014fb65e6ab1555d317480465795c0c66acead4606d85f`；解压后内含 `ai-usage-backup.exe` 15,160,832 B，哈希 `d1d9929ff530e0eb11624647c13968b60b52fed482f78abeaaa8781a900519fc`，与 `SHA256SUMS.txt` 一致；内含 README。
+  - `AI.Usage.Backup_0.1.0_x64-setup.exe`：4,157,386 B，SHA-256 `3e19d0b398292dda6e0048ca8c95357c06f272aba746565d0936e7912c0c26e3`，与 `SHA256SUMS.txt` 一致。
+  - `SHA256SUMS.txt`：298 B，SHA-256 `c078411bab19ade1469b9214a95f9ba37fc6294b4263911a3e9ca5989834f8e4`。
+- **边界不变**：真实坚果云 WebDAV 账号验收、NSIS 完整安装 / 卸载向导、真实计划任务按点自行触发仍未执行；ZIP 明文未加密、未签名。公开发布不代表这些项已验证。
 
 ## 后续增强：Catppuccin 配色（2026-12-22）
 
